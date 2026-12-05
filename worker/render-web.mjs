@@ -7,6 +7,7 @@ import {createCircleClient} from './circleci.mjs';
 import {createProjectStore,cleanProject} from './project-store.mjs';
 import {createRemoteWorker,allowedWorkerRoute} from './remote-worker.mjs';
 import {Readable} from 'node:stream';
+import {configuredSigning} from './cloud-signing.mjs';
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
 const digest=v=>createHash('sha256').update(v).digest();
 async function body(req){let n=0;const chunks=[];for await(const c of req){n+=c.length;if(n>750000)throw new Error('Request too large');chunks.push(c);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
@@ -23,7 +24,7 @@ export function pipelineStatus(p, workflows, now=Date.now()){
  if(!Number.isFinite(age)||age<10*60*1000)return {status:'pending',active:true};
  return {status:'unknown',active:false};
 }
-export function createRenderServer({dist=resolve('dist'),user='owner',password,origin,store,ci=null,remote=null}){
+export function createRenderServer({dist=resolve('dist'),user='owner',password,origin,store,ci=null,remote=null,signing=null}){
  if(typeof password!=='string'||password.length<24)throw new Error('Set a random owner password (24+ characters)');
  if(!origin||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw new Error('Set exact HTTPS workspace origin');
  const expected=digest('Basic '+Buffer.from(user+':'+password).toString('base64'));
@@ -37,7 +38,7 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
   if(req.method==='POST'&&(req.headers.origin!==origin||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')))return json(res,403,{error:'Same-origin JSON required'});
   try{
    if(req.method==='GET'&&p==='/api/factory/status'){
-    const meta={mode:'render',projectsAvailable:!!store,ciConfigured:!!ci,remoteBuilds:!!remote,execution:{provider:ci?'circleci':null,model:ci?'on-demand':null,diagnosticJobsConfigured:!!ci,customManagerJobsEnabled:false}};
+    const meta={mode:'render',projectsAvailable:!!store,signingAvailable:!!signing,ciConfigured:!!ci,remoteBuilds:!!remote,execution:{provider:ci?'circleci':null,model:ci?'on-demand':null,diagnosticJobsConfigured:!!ci,customManagerJobsEnabled:false}};
     if(!remote)return json(res,200,{...meta,ready:false,active:false,reason:'Android build worker not connected'});
     try{return json(res,200,{...await remote.status(),...meta});}
     catch{return json(res,200,{...meta,ready:false,active:false,reason:'Configured worker is unreachable or authentication failed'});}
@@ -96,6 +97,14 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
      return json(res,202,{pipeline:await ci.trigger(kind),kind});
     }finally{submitting=false;}
    }
+   const signingMatch=p.match(/^\/api\/projects\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/signing-identity$/i);
+   if(signingMatch&&req.method==='POST'){
+    if(!store||!signing)return json(res,503,{error:'Cloud signing is not configured'});
+    const project=await store.get(signingMatch[1]);
+    if(!project)return json(res,404,{error:'Saved project not found'});
+    const identity=await signing.ensure(cleanProject(project.config).package);
+    return json(res,identity.created?201:200,{identity});
+   }
    if(p==='/api/projects'&&['GET','POST'].includes(req.method)){
     if(!store)return json(res,503,{error:'Database not configured'});
     if(req.method==='GET')return json(res,200,{projects:await store.list()});
@@ -117,5 +126,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVER_KEY;
  if(Boolean(url)!==Boolean(key))throw new Error('Configure both Supabase settings');
  const store=url?createProjectStore(url,key):null;
- createRenderServer({password:process.env.MANAGER_SDK_PASSWORD,user:process.env.MANAGER_SDK_USER,origin:process.env.MANAGER_SDK_ORIGIN||process.env.RENDER_EXTERNAL_URL,store,ci:createCircleClient(),remote:createRemoteWorker()}).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Private workspace online'));
+ createRenderServer({password:process.env.MANAGER_SDK_PASSWORD,user:process.env.MANAGER_SDK_USER,origin:process.env.MANAGER_SDK_ORIGIN||process.env.RENDER_EXTERNAL_URL,store,ci:createCircleClient(),remote:createRemoteWorker(),signing:configuredSigning()}).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Private workspace online'));
 }

@@ -17,6 +17,7 @@ export function createProjectStore(url,key,request=fetch){
  }
  return {
   list:()=>call('?select=id,created_at,config&order=created_at.desc&limit=50'),
+  async get(id){if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))throw Error('Invalid project ID');const rows=await call('?select=id,config&id=eq.'+id+'&limit=1');return rows[0]||null;},
   async save(c){const config=cleanProject(c);const rows=await call('?select=id,created_at,config',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({config})});if(!rows[0]?.id)throw new Error('Project not saved');return rows[0];}
  };
 }
