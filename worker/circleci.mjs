@@ -7,7 +7,7 @@ export function createCircleClient(env=process.env,request=fetch){
  const project='/project/'+slug;
  const normalizeSlug=s=>String(s||'').replace(/^gh\//,'github/');
  const diagnosticJobs=new Set(['android-apk-smoke-test','upstream-packaging-check','kowsu-branding-check']);
- const filesAllowed=new Set(['android-build-test.apk','signature-report.txt','package-report.txt','manifest-report.txt','SHA256SUMS','result.txt']);
+ const filesAllowed=new Set(['android-build-test.apk','signature-report.txt','package-report.txt','manifest-report.txt','icon-report.txt','SHA256SUMS','result.txt']);
  function safeArtifact(a){
   if(typeof a.path!=='string'||!filesAllowed.has(a.path.split('/').at(-1)))return null;
   if(!/^(?:android-apk-smoke|upstream-packaging-report|kowsu-branding-report)\//.test(a.path))return null;

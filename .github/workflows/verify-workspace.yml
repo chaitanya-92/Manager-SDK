@@ -15,5 +15,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+      - run: python3 worker/patch-logo.py --self-test
+      - run: bash -n ci/kowsu-branding-check.sh
       - run: npm test
       - run: npm run build

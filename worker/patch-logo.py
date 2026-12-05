@@ -15,6 +15,7 @@ from pathlib import Path
 
 SIGNATURE = bytes.fromhex("89504e470d0a1a0a")
 OLD_ICON = 'android:icon="@mipmap/ic_launcher"'
+KOWSU_ICON = 'android:icon="@mipmap/ic_launcher_kowsu"'
 NEW_ICON = 'android:icon="@drawable/rootlab_custom_icon"'
 SIZE_LIMIT = 512 * 1024
 
@@ -40,12 +41,20 @@ def apply_logo(image_path: Path, checkout: Path) -> Path:
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Android manager manifest not found: {manifest_path}")
     manifest = manifest_path.read_text(encoding="utf-8")
-    if manifest.count(OLD_ICON) != 1:
-        raise ValueError("Expected exactly one upstream launcher icon")
+    # KowSU has two references: the application and its default launcher.
+    # Preserve the separate upstream alternate icon and all other components.
+    if manifest.count(OLD_ICON) == 1 and manifest.count(KOWSU_ICON) == 0:
+        old_icon, count = OLD_ICON, 1
+    elif manifest.count(KOWSU_ICON) == 2 and manifest.count(OLD_ICON) == 0:
+        old_icon, count = KOWSU_ICON, 2
+    else:
+        raise ValueError("Unexpected upstream launcher icon references")
+    if NEW_ICON in manifest:
+        raise ValueError("Custom icon already present")
     target = base / "res" / "drawable-nodpi" / "rootlab_custom_icon.png"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
-    manifest_path.write_text(manifest.replace(OLD_ICON, NEW_ICON, 1), encoding="utf-8")
+    manifest_path.write_text(manifest.replace(old_icon, NEW_ICON, count), encoding="utf-8")
     return target
 
 
@@ -88,6 +97,24 @@ def self_test() -> None:
             pass
         else:
             raise AssertionError("A repeated icon patch must fail")
+        kow_manifest = (
+            "<manifest><application " + KOWSU_ICON + ">"
+            "<activity " + KOWSU_ICON + " />"
+            '<activity android:icon="@mipmap/ic_launcher_official" />'
+            "</application></manifest>"
+        )
+        (base / "AndroidManifest.xml").write_text(kow_manifest, encoding="utf-8")
+        apply_logo(img, checkout)
+        result = (base / "AndroidManifest.xml").read_text(encoding="utf-8")
+        assert result == kow_manifest.replace(KOWSU_ICON, NEW_ICON)
+        assert result.count(NEW_ICON) == 2
+        (base / "AndroidManifest.xml").write_text(kow_manifest.replace(KOWSU_ICON, OLD_ICON, 1), encoding="utf-8")
+        try:
+            apply_logo(img, checkout)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Mixed unexpected icon references must fail")
         img.write_bytes(b"not a png")
         try:
             validate_png(img)
