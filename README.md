@@ -34,3 +34,7 @@ See [Google Cloud deployment](docs/google-cloud.md) for the private Cloud Run UI
 ## Card-free hosted workspace
 
 See [Render + Supabase setup](docs/card-free-cloud.md). Private owner access and persistent project manifests are implemented; CircleCI verifies the web application. Android builds are not connected to this deployment.
+
+## Automatic source selection
+
+Manager Studio selects the first owner-reviewed source for the selected fork, if configured on the connected worker. Otherwise it resolves the latest stable upstream release to an exact commit for project preparation only. Advanced settings can display or enter an exact commit. Configure `MANAGER_SDK_REVIEWED_COMMITS` on the local Linux or dedicated cloud worker as comma-separated reviewed `framework:commit` pairs, in preference order. Both build APIs enforce this list. Discovery never approves a source automatically. An independent project uses its own supported application ID and persistent signing identity; the existing Next adapter requires its upstream application ID. No generated manager is functionally verified without device acceptance.

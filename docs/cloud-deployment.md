@@ -13,3 +13,5 @@ Single-owner workspace; not a public multi-tenant SaaS. Use a dedicated x86-64 L
 
 Only trusted, reviewed upstream source is allowed. This is not a hardened sandbox. Use a dedicated VM and separate signing boundary before untrusted or multi-tenant workloads. Protect and back up signing keys and artifacts, monitor storage, and keep the server patched. This service does not install root engines or establish physical-device root functionality. A verified APK signature is not proof of engine authorization.
 
+
+The order of reviewed framework:commit entries determines the default version in Manager Studio. Both local and cloud compilation require an explicitly reviewed source; the browser cannot approve a release. If no reviewed source exists, upstream discovery is limited to project manifests and does not run build scripts.

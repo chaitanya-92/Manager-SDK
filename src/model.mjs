@@ -5,7 +5,7 @@ export function validate(c) {
  if(!Object.hasOwn(frameworks,c.framework)) errors.push('Select a supported framework.');
  if(typeof c.name!=='string'||!c.name.trim()||c.name.length>60) errors.push('Name must contain 1–60 characters.');
  if(typeof c.package!=='string'||!(/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/).test(c.package)) errors.push('Enter a valid Android application ID.');
- if(!/^[a-f0-9]{40}$/i.test(c.commit||'')) errors.push('Enter a reviewed 40-character upstream commit SHA.');
+ if(!/^[a-f0-9]{40}$/i.test(c.commit||'')) errors.push('Resolve an exact upstream source version.');
  return errors;
 }
 export function manifest(c) {
