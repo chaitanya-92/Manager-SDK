@@ -16,6 +16,7 @@ export function getFork(id) {
 export function buildAvailability(id, worker) {
   const fork = getFork(id);
   if (!fork.customBuild) return { ready: false, reason: 'Upstream releases and project manifests are supported; the native build adapter is not verified.' };
+  if (worker?.frameworks && !worker.frameworks[id]?.ready) return { ready: false, reason: 'Selected framework is missing build prerequisites. See worker diagnostics.' };
   if (!worker?.ready) return { ready: false, reason: worker?.reason || 'Android build worker unavailable.' };
   return { ready: true, reason: 'Worker available; device compatibility remains unverified.' };
 }

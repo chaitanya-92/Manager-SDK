@@ -40,3 +40,7 @@ See [Render + Supabase setup](docs/card-free-cloud.md). Private owner access and
 Manager Studio has no source version selector. Manifest export and project saves resolve the latest stable upstream release automatically. Local and dedicated cloud build APIs resolve that release themselves and require its exact commit to be present in `MANAGER_SDK_REVIEWED_COMMITS`. They never substitute an older release or automatically approve a new one. Exact source commits remain in manifests and build reports for reproducibility. Existing adapter and device-authorization limitations still apply.
 
 Manager Studio suggests a non-upstream Android application ID from the project name, while retaining manually edited IDs and existing adapter constraints. Six original preset icons are rendered to 256px PNGs in the browser; the first is selected by default, and a custom PNG can replace it. These are branding features only. Neither a suggested application ID nor an APK signature proves kernel authorization. The engine verification panel keeps device checks separate from artifact checks.
+
+### Build worker diagnostics
+
+Run `npm run worker:check` on a dedicated Linux worker to see per-framework prerequisites. The status endpoint and Studio display these checks. Missing tools, unsupported adapters, and missing reviewed releases fail closed. A passing preflight is not proof of a successful APK or engine authorization. The free hosted Render UI does not provision a native runner.

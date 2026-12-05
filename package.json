@@ -7,7 +7,8 @@
     "build": "vite build",
     "test": "node --test",
     "start:cloud": "node worker/cloud-server.mjs",
-    "start:render": "node worker/render-web.mjs"
+    "start:render": "node worker/render-web.mjs",
+    "worker:check": "node worker/preflight.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

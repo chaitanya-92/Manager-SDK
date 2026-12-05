@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import {build,home,validateBuild,diagnose} from './factory.mjs';
 import {reviewedSources,latestReviewedConfig} from './reviewed-sources.mjs';
 const approved=()=>reviewedSources(process.env.MANAGER_SDK_REVIEWED_COMMITS);
-const toolchainReady=()=>process.platform==='linux'&&process.arch==='x64'&&!!(process.env.ANDROID_HOME||process.env.ANDROID_SDK_ROOT)&&!!(process.env.ANDROID_NDK_HOME||process.env.ANDROID_NDK_ROOT);
+import {workerPreflight} from './preflight.mjs';
 const jobs=new Map();let active=false;
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 async function body(req){let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>900000)throw new Error('Request too large');}return JSON.parse(raw);}
@@ -16,11 +16,12 @@ export function workerPlugin(){return {name:'local-manager-worker',configureServ
   if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(remote)||!/^((localhost|127\.0\.0\.1)(:\d+)?)$/.test(req.headers.host||''))return json(res,403,{error:'Local requests only'});
   if(req.method==='POST'&&(!req.headers.origin||req.headers.origin!=='http://'+req.headers.host||!String(req.headers['content-type']).startsWith('application/json')))return json(res,403,{error:'Same-origin JSON required'});
   try{
-   if(url.pathname==='/api/factory/status'&&req.method==='GET')return json(res,200,{ready:toolchainReady()&&approved().length>0,platform:process.platform,active,reviewedSources:approved(),reason:!toolchainReady()?'Dedicated Linux Android toolchain required.':!approved().length?'No owner-reviewed source versions configured.':undefined});
+   if(url.pathname==='/api/factory/status'&&req.method==='GET')return json(res,200,{...workerPreflight(),platform:process.platform,active,reviewedSources:approved(),mode:'local'});
    if(url.pathname==='/api/factory/build'&&req.method==='POST'){
     if(active)return json(res,409,{error:'A build is already running'});
-    if(!toolchainReady())return json(res,503,{error:'Android toolchain unavailable'});
     const input=await body(req);if(!input||typeof input!=='object'||Array.isArray(input))return json(res,400,{error:'Invalid configuration'});
+    const check=workerPreflight();
+    if(!Object.hasOwn(check.frameworks,input.framework)||!check.frameworks[input.framework].ready)return json(res,503,{error:'Selected build adapter or worker prerequisites unavailable'});
     const c=await latestReviewedConfig(input,approved());
     const errors=validateBuild(c);if(errors.length)return json(res,400,{error:errors.join(' ')});
     if(active)return json(res,409,{error:'A build is already running'});
