@@ -1,4 +1,8 @@
 version: 2.1
+parameters:
+  android-environment-check:
+    type: boolean
+    default: false
 jobs:
   verify-workspace:
     docker:
@@ -9,7 +13,48 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+  android-environment-check:
+    docker:
+      - image: cimg/android:2026.11
+    resource_class: medium
+    steps:
+      - run:
+          name: Inspect stock Android toolchain
+          command: |
+            set -euo pipefail
+            echo "Host architecture: $(uname -m)"
+            test "$(uname -m)" = x86_64
+            java -version
+            command -v sdkmanager
+            command -v gradle
+            gradle --version
+            sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            test -n "$sdk"
+            test -d "$sdk/platforms"
+            test -d "$sdk/build-tools"
+            echo "Installed Android platforms:"
+            ls -1 "$sdk/platforms"
+            echo "Installed Android build tools:"
+            ls -1 "$sdk/build-tools"
+            test -n "$(find "$sdk/build-tools" -maxdepth 2 -type f -name apksigner -print -quit)"
+            test -n "$(find "$sdk/build-tools" -maxdepth 2 -type f -name aapt -print -quit)"
+            if [ -d "$sdk/ndk" ]; then
+              echo "Installed NDK versions:"
+              ls -1 "$sdk/ndk"
+            else
+              echo "NDK directory not present; native environment not validated."
+            fi
+            echo "Stock Android SDK environment check completed. No APK compiled or device tested."
 workflows:
   workspace-verification:
+    when:
+      not: << pipeline.parameters.android-environment-check >>
     jobs:
       - verify-workspace
+  android-environment-diagnostics:
+    when: << pipeline.parameters.android-environment-check >>
+    jobs:
+      - android-environment-check:
+          filters:
+            branches:
+              only: main
