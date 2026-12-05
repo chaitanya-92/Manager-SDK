@@ -14,6 +14,26 @@ export default function CircleConnection({configured}){
  const [busy,setBusy]=useState(false),[items,setItems]=useState([]),[message,setMessage]=useState('');
  const requestBusy=useRef(false);
  const [artifactState,setArtifactState]=useState({});
+ const [archive,setArchive]=useState([]),[cursor,setCursor]=useState(null),[historyLoaded,setHistoryLoaded]=useState(false),[historyBusy,setHistoryBusy]=useState(false),[historyError,setHistoryError]=useState('');
+ async function loadHistory(){
+   if(historyBusy)return;
+   setHistoryBusy(true);setHistoryError('');
+   try{
+    const d=await call('/api/ci/history'+(historyLoaded&&cursor?'?cursor='+encodeURIComponent(cursor):''));
+    setArchive(old=>[...new Map([...old,...(d.pipelines||[])].map(p=>[p.id,p])).values()]);
+    setCursor(d.nextPageToken||null);setHistoryLoaded(true);
+   }catch(e){setHistoryError(e.message);}
+   finally{setHistoryBusy(false);}
+ }
+ async function openArchived(p){
+   if(historyBusy)return;
+   setHistoryBusy(true);setHistoryError('');
+   try{
+    const d=await call('/api/ci/pipelines/'+encodeURIComponent(p.id));
+    setArchive(old=>old.map(x=>x.id===p.id?d.pipeline:x));
+   }catch(e){setHistoryError(e.message);}
+   finally{setHistoryBusy(false);}
+ }
  async function showArtifacts(p){
    setArtifactState(old=>({...old,[p.id]:{loading:true}}));
    try{const d=await call('/api/ci/pipelines/'+encodeURIComponent(p.id)+'/artifacts');setArtifactState(old=>({...old,[p.id]:{items:d.artifacts||[]}}));}
@@ -69,6 +89,24 @@ export default function CircleConnection({configured}){
        {artifactState[p.id]?.items?.length>0&&<small>Provider download may require CircleCI sign-in. Diagnostic APKs are not manager releases.</small>}
      </div>}
    </div>)}
+   <div className="fields">
+     <h3>Provider job history</h3>
+     <small>CircleCI retains job records independently of this browser and Render restarts. Artifacts remain subject to provider retention.</small>
+     <Button variant="outline" size="sm" disabled={historyBusy||(historyLoaded&&!cursor)} onClick={loadHistory}>{historyBusy?'Loading…':historyLoaded?cursor?'Load older pipelines':'End of history':'Load pipeline history'}</Button>
+     {historyError&&<small role="alert">{historyError}</small>}
+     {archive.map(p=><div key={p.id} className="gate flex-wrap">
+       <span>Pipeline #{p.number||'—'} · {p.status||'Status not loaded'}</span>
+       <Button variant="outline" size="sm" disabled={historyBusy} onClick={()=>openArchived(p)}>Load status</Button>
+       {p.url&&<a href={p.url} target="_blank" rel="noreferrer" className="source-link">Open pipeline <ExternalLink size={13}/></a>}
+       {p.workflows?.map(w=><small key={w.id||w.name}>{w.name}: {w.status}</small>)}
+       {p.status==='success'&&p.workflows?.some(w=>['android-apk-smoke','upstream-packaging-validation'].includes(w.name))&&<div className="w-full flex flex-col gap-2">
+        <Button variant="outline" size="sm" disabled={artifactState[p.id]?.loading} onClick={()=>showArtifacts(p)}>View diagnostic artifacts</Button>
+        {artifactState[p.id]?.error&&<small role="alert">{artifactState[p.id].error}</small>}
+        {artifactState[p.id]?.items?.length===0&&<small>No retained artifacts returned.</small>}
+        {artifactState[p.id]?.items?.map(a=><a key={a.url} className="source-link break-all" href={a.url} target="_blank" rel="noreferrer">{a.path.split('/').at(-1)} <ExternalLink size={13}/></a>)}
+       </div>}
+     </div>)}
+   </div>
    </>:<small>Configure the CircleCI token, project slug and pipeline definition ID in Render.</small>}
    <a className="source-link" href="https://app.circleci.com/pipelines/github/chaitanya-92/Manager-SDK" target="_blank" rel="noreferrer">Open pipeline logs and APK artifacts <ExternalLink size={13}/></a>
  </section>;

@@ -37,7 +37,7 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
   if(req.method==='POST'&&(req.headers.origin!==origin||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')))return json(res,403,{error:'Same-origin JSON required'});
   try{
    if(req.method==='GET'&&p==='/api/factory/status'){
-    const meta={mode:'render',projectsAvailable:!!store,ciConfigured:!!ci,remoteBuilds:!!remote};
+    const meta={mode:'render',projectsAvailable:!!store,ciConfigured:!!ci,remoteBuilds:!!remote,execution:{provider:ci?'circleci':null,model:ci?'on-demand':null,diagnosticJobsConfigured:!!ci,customManagerJobsEnabled:false}};
     if(!remote)return json(res,200,{...meta,ready:false,active:false,reason:'Android build worker not connected'});
     try{return json(res,200,{...await remote.status(),...meta});}
     catch{return json(res,200,{...meta,ready:false,active:false,reason:'Configured worker is unreachable or authentication failed'});}
@@ -59,6 +59,19 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
    if(artifactMatch&&req.method==='GET'){
     if(!ci)return json(res,503,{error:'CircleCI not configured'});
     return json(res,200,{artifacts:await ci.artifacts(artifactMatch[1])});
+   }
+   const pipelineMatch=p.match(/^\/api\/ci\/pipelines\/([0-9a-f-]{36})$/i);
+   if(pipelineMatch&&req.method==='GET'){
+    if(!ci)return json(res,503,{error:'CircleCI not configured'});
+    const pipeline=await ci.findPipeline(pipelineMatch[1]);
+    const workflows=await ci.workflows(pipeline.id);
+    return json(res,200,{pipeline:{...pipeline,workflows,...pipelineStatus(pipeline,workflows)}});
+   }
+   if(p==='/api/ci/history'&&req.method==='GET'){
+    if(!ci)return json(res,503,{error:'CircleCI not configured'});
+    const cursor=new URL(req.url,'http://localhost').searchParams.get('cursor');
+    const page=await ci.history(cursor);
+    return json(res,200,page);
    }
    if(p==='/api/ci/pipelines'&&req.method==='GET'){
     if(!ci)return json(res,503,{error:'CircleCI not configured'});

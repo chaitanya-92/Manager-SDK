@@ -26,12 +26,22 @@ export function createCircleClient(env=process.env,request=fetch){
  const dashboard='https://app.circleci.com/pipelines/'+projectPath;
  const summarize=p=>({id:p.id,number:p.number,state:p.state,createdAt:p.created_at,branch:p.vcs?.branch||null,url:Number.isSafeInteger(p.number)&&p.number>0?dashboard+'/'+p.number:null});
  return {
-  async list(){const data=await call(project+'/pipeline?branch=main');return (data.items||[]).filter(p=>uuid.test(p.id||'')).slice(0,8).map(summarize);},
+  async history(pageToken=null){
+   if(pageToken!==null&&(typeof pageToken!=='string'||pageToken.length>2048||!pageToken))throw new Error('Invalid history cursor');
+   const data=await call(project+'/pipeline?branch=main'+(pageToken?'&page-token='+encodeURIComponent(pageToken):''));
+   return {pipelines:(data.items||[]).filter(p=>uuid.test(p.id||'')).map(summarize),nextPageToken:typeof data.next_page_token==='string'&&data.next_page_token.length<=2048?data.next_page_token:null};
+  },
+  async list(){return (await this.history()).pipelines.slice(0,8);},
+  async findPipeline(id){
+   if(!uuid.test(id))throw new Error('Invalid pipeline ID');
+   const p=await call('/pipeline/'+id);
+   if(p.id!==id||normalizeSlug(p.project_slug)!==normalizeSlug(slug)||p.vcs?.branch!=='main')throw new Error('Pipeline is not in the configured project main branch');
+   return summarize(p);
+  },
   async workflows(id){if(!uuid.test(id))throw new Error('Invalid pipeline ID');const data=await call('/pipeline/'+id+'/workflow');return (data.items||[]).map(w=>({name:w.name,status:w.status,id:uuid.test(w.id||'')?w.id:null}));},
   async artifacts(pipelineId){
    if(!uuid.test(pipelineId))throw new Error('Invalid pipeline ID');
-   const recent=await this.list();
-   if(!recent.some(p=>p.id===pipelineId))throw new Error('Pipeline is not in the configured project recent history');
+   await this.findPipeline(pipelineId);
    const workflows=await this.workflows(pipelineId);
    const result=[];
    for(const w of workflows.filter(w=>w.status==='success'&&w.id&&['android-apk-smoke','upstream-packaging-validation'].includes(w.name))){

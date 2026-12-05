@@ -9,3 +9,7 @@ This connects workspace verification only. The Android APK build endpoint remain
 5. Verify the job succeeds in CircleCI. The Build custom APK button remains disabled. No production signing key or client data is sent to CircleCI in this connection.
 
 Reference: https://circleci.com/docs/api/v2/ and https://circleci.com/docs/guides/toolkit/managing-api-tokens/
+
+## On-demand execution and durable provider history
+
+The hosted workspace uses the existing CircleCI project as an on-demand diagnostic executor. The provider retains pipeline records; the authenticated backend supports paginated main-branch history, individual job status and approved diagnostic artifact links even after the most recent eight pipelines have changed. Pipeline IDs are checked against the configured project and main branch. No database migration, always-on worker or new token is needed. Provider artifact expiry still applies. The factory status distinguishes configured on-demand diagnostics from custom manager build availability. Full native builds and persistent production signing are not enabled by this integration. No custom manager build is submitted through the diagnostic endpoints.

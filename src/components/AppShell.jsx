@@ -20,7 +20,7 @@ export default function AppShell({ tabs, tab, onNavigate, worker, children }) {
         <div className="side-bottom"><span className={'status-dot '+(worker?.ready?'':'offline')}/><span>{mode}</span><small>Root Lab · engineering workspace</small></div>
       </aside>
       <main>
-        <header><span><GitBranch size={15}/> main <span className="muted">/</span> {tab}</span><span className="workspace-status"><span className={'status-dot '+(worker?.ready?'':'offline')}/>{worker?.ready?'Worker available':'Worker unavailable'}</span></header>
+        <header><span><GitBranch size={15}/> main <span className="muted">/</span> {tab}</span><span className="workspace-status"><span className={'status-dot '+(worker?.ready?'':'offline')}/>{worker?.ready?'Manager worker available':worker?.execution?.diagnosticJobsConfigured?'On-demand diagnostics configured':'Worker unavailable'}</span></header>
         <div className="main-scroll">{children}</div>
         <div className="bottom"><span>{mode}</span><span>Device root: unverified</span></div>
       </main>

@@ -27,7 +27,8 @@ test('artifact discovery is confined to recent project diagnostics and approved 
  const client=createCircleClient(env,async url=>{
   calls.push(url);
   let data;
-  if(url.endsWith('/pipeline?branch=main'))data={items:[{id,number:20}]};
+  if(url.endsWith('/pipeline/'+id))data={id,number:20,project_slug:'github/chaitanya-92/Manager-SDK',vcs:{branch:'main'}};
+  else if(url.endsWith('/pipeline/00000000-0000-0000-0000-000000000000'))data={id:'00000000-0000-0000-0000-000000000000',project_slug:'gh/other/project',vcs:{branch:'main'}};
   else if(url.endsWith('/workflow'))data={items:[{id,name:'android-apk-smoke',status:'success'}]};
   else if(url.endsWith('/job'))data={items:[{name:'android-apk-smoke-test',status:'success',project_slug:'github/chaitanya-92/Manager-SDK',job_number:20},{name:'android-apk-smoke-test',status:'success',project_slug:'github/other/project',job_number:99}]};
   else if(url.endsWith('/20/artifacts'))data={items:[{path:'android-apk-smoke/android-build-test.apk',url:'https://output.circle-artifacts.com/test.apk'},{path:'android-apk-smoke/secret.txt',url:'https://output.circle-artifacts.com/secret'},{path:'android-apk-smoke/package-report.txt',url:'https://evil.example/report'}]};
@@ -37,4 +38,17 @@ test('artifact discovery is confined to recent project diagnostics and approved 
  assert.deepEqual(await client.artifacts(id),[{path:'android-apk-smoke/android-build-test.apk',url:'https://output.circle-artifacts.com/test.apk',job:'android-apk-smoke-test'}]);
  await assert.rejects(client.artifacts('00000000-0000-0000-0000-000000000000'),/not in the configured project/);
  assert.equal(calls.some(u=>u.endsWith('/99/artifacts')),false);
+});
+
+test('history pagination encodes opaque cursors and checks pipeline project membership',async()=>{
+ const client=createCircleClient(env,async url=>{
+  if(url.includes('?branch=main')){
+   assert.equal(new URL(url).searchParams.get('page-token'),'a+b&c');
+   return new Response(JSON.stringify({items:[{id,number:5}],next_page_token:'next'}));
+  }
+  return new Response(JSON.stringify({id,project_slug:'github/chaitanya-92/Manager-SDK',vcs:{branch:'other'}}));
+ });
+ const page=await client.history('a+b&c');assert.equal(page.pipelines[0].number,5);assert.equal(page.nextPageToken,'next');
+ await assert.rejects(client.findPipeline(id),/not in the configured project main branch/);
+ await assert.rejects(client.history('x'.repeat(2049)),/Invalid history cursor/);
 });

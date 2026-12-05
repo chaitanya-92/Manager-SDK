@@ -42,3 +42,18 @@ test('active workflow rejection does not start submission cooldown',async()=>{
   assert.equal((await call()).status,429);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test('on-demand history is owner-only and does not enable custom manager builds',async()=>{
+ const password='d'.repeat(32),origin='https://manager.example.com';
+ const id='454ef1fd-4a7a-4fbe-acdd-b5b2b3b2f0ed';
+ const ci={history:async cursor=>({pipelines:[{id,number:5}],nextPageToken:cursor}),findPipeline:async requested=>({id:requested,number:5}),workflows:async()=>[{status:'success'}]};
+ const server=createRenderServer({password,origin,ci});server.listen(0,'127.0.0.1');await once(server,'listening');
+ const base='http://127.0.0.1:'+server.address().port,headers={Authorization:'Basic '+Buffer.from('owner:'+password).toString('base64')};
+ try{
+  assert.equal((await fetch(base+'/api/ci/history')).status,401);
+  const status=await (await fetch(base+'/api/factory/status',{headers})).json();
+  assert.equal(status.execution.model,'on-demand');assert.equal(status.execution.customManagerJobsEnabled,false);assert.equal(status.ready,false);
+  const history=await (await fetch(base+'/api/ci/history?cursor=older',{headers})).json();assert.equal(history.nextPageToken,'older');
+  const detail=await (await fetch(base+'/api/ci/pipelines/'+id,{headers})).json();assert.equal(detail.pipeline.status,'success');
+ }finally{await new Promise(r=>server.close(r));}
+});
