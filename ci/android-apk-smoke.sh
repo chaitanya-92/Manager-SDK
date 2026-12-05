@@ -61,6 +61,14 @@ unset APK_TEST_PASS
 "$tools/zipalign" -c 4 "$output/android-build-test.apk"
 "$tools/aapt" dump badging "$output/android-build-test.apk" > "$output/package-report.txt"
 grep -F "package: name='org.rootlab.smoketest'" "$output/package-report.txt"
-grep -F "application-label:'Android Build Test'" "$output/package-report.txt"
+# A literal manifest label may be absent from aapt's localized badging summary.
+# Verify the actual compiled manifest rather than requiring a summary entry.
+"$tools/aapt" dump xmltree "$output/android-build-test.apk" AndroidManifest.xml > "$output/manifest-report.txt"
+if ! grep -E 'android:label(\(0x[0-9a-fA-F]+\))?="Android Build Test"' "$output/manifest-report.txt"; then
+  echo "ERROR: Expected application label not found in compiled manifest." >&2
+  cat "$output/manifest-report.txt" >&2
+  exit 1
+fi
+echo "Application label verified in compiled manifest."
 (cd "$output" && sha256sum android-build-test.apk > SHA256SUMS)
 echo "Ordinary APK compiled, signed and verified. No device installation, manager build or engine test was performed."
