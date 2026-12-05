@@ -6,11 +6,11 @@ export function createCircleClient(env=process.env,request=fetch){
  if(!token||!slugPattern.test(slug||'')||!uuid.test(definition||''))return null;
  const project='/project/'+slug;
  const normalizeSlug=s=>String(s||'').replace(/^gh\//,'github/');
- const diagnosticJobs=new Set(['android-apk-smoke-test','upstream-packaging-check']);
+ const diagnosticJobs=new Set(['android-apk-smoke-test','upstream-packaging-check','kowsu-branding-check']);
  const filesAllowed=new Set(['android-build-test.apk','signature-report.txt','package-report.txt','manifest-report.txt','SHA256SUMS','result.txt']);
  function safeArtifact(a){
   if(typeof a.path!=='string'||!filesAllowed.has(a.path.split('/').at(-1)))return null;
-  if(!/^android-apk-smoke\/|^upstream-packaging-report\//.test(a.path))return null;
+  if(!/^(?:android-apk-smoke|upstream-packaging-report|kowsu-branding-report)\//.test(a.path))return null;
   try{
    const u=new URL(a.url);
    if(u.protocol!=='https:'||u.username||u.password||u.port||!(/^(?:[a-z0-9-]+\.)*circle-artifacts\.com$/i.test(u.hostname)))return null;
@@ -44,7 +44,7 @@ export function createCircleClient(env=process.env,request=fetch){
    await this.findPipeline(pipelineId);
    const workflows=await this.workflows(pipelineId);
    const result=[];
-   for(const w of workflows.filter(w=>w.status==='success'&&w.id&&['android-apk-smoke','upstream-packaging-validation'].includes(w.name))){
+   for(const w of workflows.filter(w=>w.status==='success'&&w.id&&['android-apk-smoke','upstream-packaging-validation','kowsu-branding-validation'].includes(w.name))){
     const data=await call('/workflow/'+w.id+'/job');
     for(const job of (data.items||[]).slice(0,12)){
      if(job.status!=='success'||!diagnosticJobs.has(job.name)||normalizeSlug(job.project_slug)!==normalizeSlug(slug)||!Number.isSafeInteger(job.job_number)||job.job_number<1)continue;
@@ -57,10 +57,11 @@ export function createCircleClient(env=process.env,request=fetch){
    return result;
   },
   async trigger(kind='workspace-verification'){
-  if(!['workspace-verification','android-apk-smoke','upstream-packaging-validation'].includes(kind))throw new Error('Unsupported verification kind');
+  if(!['workspace-verification','android-apk-smoke','upstream-packaging-validation','kowsu-branding-validation'].includes(kind))throw new Error('Unsupported verification kind');
   const payload={definition_id:definition,config:{branch:'main'},checkout:{branch:'main'}};
   if(kind==='android-apk-smoke')payload.parameters={'android-environment-check':false,'android-apk-smoke-test':true};
   if(kind==='upstream-packaging-validation')payload.parameters={'upstream-packaging-check':true};
+  if(kind==='kowsu-branding-validation')payload.parameters={'kowsu-branding-check':true};
   const data=await call(project+'/pipeline/run',{method:'POST',body:JSON.stringify(payload)});if(!uuid.test(data.id||''))throw new Error('CircleCI did not create a pipeline');return summarize(data);}
  };
 }

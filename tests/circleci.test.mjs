@@ -52,3 +52,11 @@ test('history pagination encodes opaque cursors and checks pipeline project memb
  await assert.rejects(client.findPipeline(id),/not in the configured project main branch/);
  await assert.rejects(client.history('x'.repeat(2049)),/Invalid history cursor/);
 });
+
+test('KowSU branding validation submits only a fixed opt-in main parameter',async()=>{
+ const client=createCircleClient(env,async(url,o)=>{
+  assert.deepEqual(JSON.parse(o.body),{definition_id:id,config:{branch:'main'},checkout:{branch:'main'},parameters:{'kowsu-branding-check':true}});
+  return new Response(JSON.stringify({id,number:30,state:'created'}));
+ });
+ assert.equal((await client.trigger('kowsu-branding-validation')).number,30);
+});

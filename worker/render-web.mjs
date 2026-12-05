@@ -82,8 +82,8 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
     }));
     return json(res,200,{pipelines:results});
    }
-   if(['/api/ci/verify','/api/ci/apk-smoke','/api/ci/upstream-packaging'].includes(p)&&req.method==='POST'){
-    const kind=p==='/api/ci/upstream-packaging'?'upstream-packaging-validation':p==='/api/ci/apk-smoke'?'android-apk-smoke':'workspace-verification';
+   if(['/api/ci/verify','/api/ci/apk-smoke','/api/ci/upstream-packaging','/api/ci/kowsu-branding'].includes(p)&&req.method==='POST'){
+    const kind=p==='/api/ci/kowsu-branding'?'kowsu-branding-validation':p==='/api/ci/upstream-packaging'?'upstream-packaging-validation':p==='/api/ci/apk-smoke'?'android-apk-smoke':'workspace-verification';
     if(!ci)return json(res,503,{error:'CircleCI not configured'});
     if(submitting||Date.now()-lastTrigger<60000)return json(res,429,{error:'Wait at least one minute between verification requests'});
     submitting=true;

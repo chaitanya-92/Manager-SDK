@@ -12,6 +12,9 @@ parameters:
   upstream-packaging-check:
     type: boolean
     default: false
+  kowsu-branding-check:
+    type: boolean
+    default: false
 jobs:
   verify-workspace:
     docker:
@@ -112,6 +115,19 @@ jobs:
       - store_artifacts:
           path: /tmp/rootlab-upstream-packaging-report
           destination: upstream-packaging-report
+  kowsu-branding-check:
+    docker:
+      - image: cimg/android:2026.11
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Validate supported KowSU app name customization
+          command: timeout 15m bash ci/kowsu-branding-check.sh
+          no_output_timeout: 5m
+      - store_artifacts:
+          path: /tmp/rootlab-kowsu-branding-report
+          destination: kowsu-branding-report
 workflows:
   workspace-verification:
     when:
@@ -121,6 +137,7 @@ workflows:
           - << pipeline.parameters.android-apk-smoke-test >>
           - << pipeline.parameters.upstream-source-check >>
           - << pipeline.parameters.upstream-packaging-check >>
+          - << pipeline.parameters.kowsu-branding-check >>
     jobs:
       - verify-workspace
   android-environment-diagnostics:
@@ -148,6 +165,13 @@ workflows:
     when: << pipeline.parameters.upstream-packaging-check >>
     jobs:
       - upstream-packaging-check:
+          filters:
+            branches:
+              only: main
+  kowsu-branding-validation:
+    when: << pipeline.parameters.kowsu-branding-check >>
+    jobs:
+      - kowsu-branding-check:
           filters:
             branches:
               only: main

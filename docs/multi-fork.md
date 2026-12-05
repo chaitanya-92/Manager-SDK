@@ -19,3 +19,7 @@ Diagnostic artifact access: the hosted workspace can list retained sample APK an
 ## Upstream compatibility review (2026-12-05)
 
 KernelSU v3.3.1 and KernelSU Next v3.4.2 have standard stable published APK assets with SHA-256 metadata. The configured KOWX712/KernelSU repository exists, but its release list was empty and latest-release API returned 404. Do not substitute another repository or an unofficial APK. The release browser reports unavailable stable releases, excludes alternate spoofed APKs, exposes published SHA-256, and compares local file hashes without claiming signature trust. The existing native adapters are explicitly labeled unverified; a complete upstream native build and authorized device acceptance are still pending.
+
+## KowSU reference branding
+
+The upstream build at 17e851f110297141fba4813b47ee5f129d5c199f completed all 22 jobs: https://github.com/KOWX712/KernelSU/actions/runs/47329034161. The new opt-in CircleCI branding check compiles a Gradle intermediate at this pinned revision using only the upstream app-name property. It verifies the name and unchanged upstream package, retains text reports only, and discards the intermediate. It does not validate custom logos, production signing, final native packaging, engine authorization, or root status. The reference source is not a stable release; the regular latest-release selection policy is unchanged. No additional cloud resources are needed, but the opt-in job consumes credits.

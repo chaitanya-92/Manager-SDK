@@ -4,7 +4,7 @@ import {Button} from './ui/button.jsx';
 import {ConfirmDialog} from './ui/confirm-dialog.jsx';
 import {toast} from 'sonner';
 
-const routes={workspace:'/api/ci/verify',smoke:'/api/ci/apk-smoke',packaging:'/api/ci/upstream-packaging'};
+const routes={workspace:'/api/ci/verify',smoke:'/api/ci/apk-smoke',packaging:'/api/ci/upstream-packaging',kowsu:'/api/ci/kowsu-branding'};
 async function call(path,options){
  const res=await fetch(path,options);const d=await res.json();
  if(!res.ok)throw new Error(d.error||'CircleCI request failed');
@@ -72,6 +72,7 @@ export default function CircleConnection({configured}){
      <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy||active}><Play size={14}/> Run workspace checks</Button>} title="Verify main branch?" description="Runs one web verification pipeline on main and uses existing CircleCI credits." action="Run checks" onConfirm={()=>trigger('workspace')}/>
      <ConfirmDialog trigger={<Button size="sm" disabled={busy||active}><PackageCheck size={14}/> Build test APK</Button>} title="Build sample APK?" description="Runs one ordinary Android APK test on main with a disposable signing key. Uses existing CircleCI credits; does not build a root manager." action="Run test" onConfirm={()=>trigger('smoke')}/>
      <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy||active}><PackageCheck size={14}/> Check upstream packaging</Button>} title="Validate upstream packaging?" description="Runs one pinned, unmodified upstream Gradle packaging check using CircleCI Large. Confirm available free credits first. Publishes reports only; no production APK or engine authorization." action="Run packaging check" onConfirm={()=>trigger('packaging')}/>
+     <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy||active}><PackageCheck size={14}/> Check KowSU branding</Button>} title="Validate KowSU app name?" description="Compiles a pinned KowSU Gradle intermediate with a fixed reference name and unchanged package. Uses CircleCI credits; reports only, no engine changes or final APK." action="Run branding check" onConfirm={()=>trigger('kowsu')}/>
    </div>
    {active&&<small role="status">A pipeline is active. Status updates automatically every 20 seconds while this page is visible.</small>}
    {message&&<p role="status">{message}</p>}
@@ -81,7 +82,7 @@ export default function CircleConnection({configured}){
        {p.workflows?.length?p.workflows.map((w,i)=><span key={w.id||i} className="muted">{w.name}: {w.status}{p.url&&w.id&&<> · <a href={p.url+'/workflows/'+w.id} target="_blank" rel="noreferrer">Workflow logs</a></>}</span>):<span className="muted">Workflow status pending</span>}
        {p.url&&<a className="btn btn-sm" href={p.url} target="_blank" rel="noreferrer">Open pipeline <ExternalLink size={13}/></a>}
      </div>
-     {p.status==='success'&&p.workflows?.some(w=>['android-apk-smoke','upstream-packaging-validation'].includes(w.name))&&<div className="w-full flex flex-col gap-2">
+     {p.status==='success'&&p.workflows?.some(w=>['android-apk-smoke','upstream-packaging-validation','kowsu-branding-validation'].includes(w.name))&&<div className="w-full flex flex-col gap-2">
        <Button variant="outline" size="sm" disabled={artifactState[p.id]?.loading} onClick={()=>showArtifacts(p)}>{artifactState[p.id]?.loading?'Loading artifacts…':'View diagnostic artifacts'}</Button>
        {artifactState[p.id]?.error&&<small role="alert">{artifactState[p.id].error}</small>}
        {artifactState[p.id]?.items?.length===0&&<small>No retained artifacts returned. Check the provider job.</small>}
@@ -99,7 +100,7 @@ export default function CircleConnection({configured}){
        <Button variant="outline" size="sm" disabled={historyBusy} onClick={()=>openArchived(p)}>Load status</Button>
        {p.url&&<a href={p.url} target="_blank" rel="noreferrer" className="source-link">Open pipeline <ExternalLink size={13}/></a>}
        {p.workflows?.map(w=><small key={w.id||w.name}>{w.name}: {w.status}</small>)}
-       {p.status==='success'&&p.workflows?.some(w=>['android-apk-smoke','upstream-packaging-validation'].includes(w.name))&&<div className="w-full flex flex-col gap-2">
+       {p.status==='success'&&p.workflows?.some(w=>['android-apk-smoke','upstream-packaging-validation','kowsu-branding-validation'].includes(w.name))&&<div className="w-full flex flex-col gap-2">
         <Button variant="outline" size="sm" disabled={artifactState[p.id]?.loading} onClick={()=>showArtifacts(p)}>View diagnostic artifacts</Button>
         {artifactState[p.id]?.error&&<small role="alert">{artifactState[p.id].error}</small>}
         {artifactState[p.id]?.items?.length===0&&<small>No retained artifacts returned.</small>}
