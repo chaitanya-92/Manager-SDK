@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {approvedVersions, sourceApproved, resolveLatestSource} from '../src/source-versions.mjs';
-import {reviewedSources} from '../worker/reviewed-sources.mjs';
+import {reviewedSources,latestReviewedConfig} from '../worker/reviewed-sources.mjs';
 
 const a='a'.repeat(40),b='b'.repeat(40);
 test('owner catalog is ordered, deduplicated and excludes unsupported adapters',()=>{
@@ -23,4 +23,16 @@ test('reject bad release tag and malformed object',async()=>{
  await assert.rejects(resolveLatestSource('kernelsu',undefined,async()=>new Response(JSON.stringify({tag_name:'../main'}))),/Invalid upstream tag/);
  const data=[{tag_name:'v2'},{object:{type:'tree',sha:a}}];
  await assert.rejects(resolveLatestSource('kernelsu',undefined,async()=>new Response(JSON.stringify(data.shift()))),/did not resolve/);
+});
+
+test('latest-only builds resolve current stable source and ignore a supplied stale commit',async()=>{
+ const entries=reviewedSources('kernelsu:'+a+',kernelsu:'+b);
+ const c=await latestReviewedConfig({framework:'kernelsu',commit:a,name:'Demo'},entries,async()=>({tag:'v2',commit:b}));
+ assert.equal(c.commit,b);
+ assert.equal(c.name,'Demo');
+});
+test('latest-only builds do not fall back to older approved source or accept a new unapproved release',async()=>{
+ const entries=reviewedSources('kernelsu:'+a);
+ await assert.rejects(latestReviewedConfig({framework:'kernelsu',commit:a},entries,async()=>({tag:'v2',commit:b})),/latest stable upstream release has not been approved/);
+ await assert.rejects(latestReviewedConfig({framework:'kowsu'},entries,async()=>{throw Error('must not call upstream');}),/No approved build source/);
 });

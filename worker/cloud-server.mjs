@@ -4,8 +4,7 @@ import {readFileSync,createReadStream,statSync} from 'node:fs';
 import {join,resolve,extname} from 'node:path';
 import {build,home,validateBuild,diagnose} from './factory.mjs';
 import {JobStore} from './job-store.mjs';
-import {reviewedSources} from './reviewed-sources.mjs';
-import {sourceApproved} from '../src/source-versions.mjs';
+import {reviewedSources,latestReviewedConfig} from './reviewed-sources.mjs';
 const origin=process.env.MANAGER_SDK_ORIGIN;
 if(!origin||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw new Error('Configure exact HTTPS origin');
 const password=readFileSync(process.env.MANAGER_SDK_PASSWORD_FILE,'utf8').trim();
@@ -31,9 +30,9 @@ const server=createServer(async(req,res)=>{
  if(p==='/api/factory/build'&&req.method==='POST'){
  if(!ready())return json(res,503,{error:'Worker configuration unavailable'});
  if(active)return json(res,409,{error:'Build running'});
- const c=await body(req);if(!c||typeof c!=='object')return json(res,400,{error:'Invalid configuration'});
+ const input=await body(req);if(!input||typeof input!=='object'||Array.isArray(input))return json(res,400,{error:'Invalid configuration'});
+ let c;try{c=await latestReviewedConfig(input,allowed);}catch(e){return json(res,400,{error:e.message});}
  const errors=validateBuild(c);if(errors.length)return json(res,400,{error:errors.join(' ')});
- if(!sourceApproved(c.framework,c.commit,allowed))return json(res,400,{error:'Source revision not reviewed by owner'});
  if(active)return json(res,409,{error:'Build running'});
  const id=randomUUID(),job={id,status:'running',name:c.name,framework:c.framework,createdAt:new Date().toISOString(),logs:[],report:null};
  store.save(job);active=true;

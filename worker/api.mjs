@@ -2,8 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {join} from 'node:path';
 import {build,home,validateBuild,diagnose} from './factory.mjs';
-import {reviewedSources} from './reviewed-sources.mjs';
-import {sourceApproved} from '../src/source-versions.mjs';
+import {reviewedSources,latestReviewedConfig} from './reviewed-sources.mjs';
 const approved=()=>reviewedSources(process.env.MANAGER_SDK_REVIEWED_COMMITS);
 const toolchainReady=()=>process.platform==='linux'&&process.arch==='x64'&&!!(process.env.ANDROID_HOME||process.env.ANDROID_SDK_ROOT)&&!!(process.env.ANDROID_NDK_HOME||process.env.ANDROID_NDK_ROOT);
 const jobs=new Map();let active=false;
@@ -21,9 +20,9 @@ export function workerPlugin(){return {name:'local-manager-worker',configureServ
    if(url.pathname==='/api/factory/build'&&req.method==='POST'){
     if(active)return json(res,409,{error:'A build is already running'});
     if(!toolchainReady())return json(res,503,{error:'Android toolchain unavailable'});
-    const c=await body(req);if(!c||typeof c!=='object'||Array.isArray(c))return json(res,400,{error:'Invalid configuration'});
+    const input=await body(req);if(!input||typeof input!=='object'||Array.isArray(input))return json(res,400,{error:'Invalid configuration'});
+    const c=await latestReviewedConfig(input,approved());
     const errors=validateBuild(c);if(errors.length)return json(res,400,{error:errors.join(' ')});
-    if(!sourceApproved(c.framework,c.commit,approved()))return json(res,400,{error:'Source revision not reviewed by owner'});
     if(active)return json(res,409,{error:'A build is already running'});
     active=true;const id=randomUUID(),job={id,status:'running',logs:[],report:null};jobs.set(id,job);
     const log=s=>{job.logs.push(String(s).slice(0,4000));if(job.logs.length>500)job.logs.shift();};
