@@ -114,7 +114,7 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
      if(result.certificateSha256!==identity.certificateSha256)throw Error('Preview signer mismatch');
      res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Length':result.apk.length,'Content-Disposition':'attachment; filename="branding-preview.apk"','X-APK-SHA256':result.sha256,'X-Signer-SHA256':result.certificateSha256,'X-Preview-Application-ID':preview.applicationId,'Cache-Control':'no-store'});
      return res.end(result.apk);
-    }catch{return json(res,422,{error:'Branding preview could not be compiled and signed. No APK released.'});}
+    }catch(e){console.error('Branding preview failed:',e.code==='ENOENT'?'missing runtime tool or resource':e.killed?'tool timeout':'compilation or signing validation failed');return json(res,422,{error:'Branding preview could not be compiled and signed. No APK released.'});}
     finally{apkSigning=false;}
    }
    if(apkSignMatch&&req.method==='POST'){
