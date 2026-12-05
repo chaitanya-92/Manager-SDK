@@ -45,6 +45,29 @@ jobs:
               echo "NDK directory not present; native environment not validated."
             fi
             echo "Stock Android SDK environment check completed. No APK compiled or device tested."
+      - run:
+          name: Install NDK r29 and test native compiler
+          command: |
+            set -euo pipefail
+            sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            ndk_version="29.0.14206865"
+            ndk="$sdk/ndk/$ndk_version"
+            if [ ! -f "$ndk/source.properties" ]; then
+              timeout 8m sdkmanager --install "ndk;$ndk_version" </dev/null
+            fi
+            test -f "$ndk/source.properties"
+            grep '^Pkg.Revision' "$ndk/source.properties"
+            clang="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+            "$clang" --version
+            tmp="$(mktemp -d)"
+            trap 'rm -rf "$tmp"' EXIT
+            printf '%s\n' 'int add(int a, int b) { return a + b; }' > "$tmp/smoke.c"
+            "$clang" --target=aarch64-linux-android26 -fPIC -c "$tmp/smoke.c" -o "$tmp/smoke.o"
+            test -s "$tmp/smoke.o"
+            echo "Generic native compilation passed; no manager APK or engine tested."
+            for tool in rustup cargo python3 git; do
+              if command -v "$tool" >/dev/null; then "$tool" --version; else echo "$tool: missing"; fi
+            done
 workflows:
   workspace-verification:
     when:
