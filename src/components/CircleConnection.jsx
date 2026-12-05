@@ -15,7 +15,7 @@ export default function CircleConnection({configured}){
    setBusy(true);setMessage('');
    try{
      const d=await call(smoke?'/api/ci/apk-smoke':'/api/ci/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-     setItems(old=>[{...d.pipeline,workflows:[{name:d.kind,status:'submitted'}]},...old.filter(p=>p.id!==d.pipeline.id)].slice(0,8));
+     setItems(old=>[{...d.pipeline,status:'submitted',workflows:[{name:d.kind,status:'submitted'}]},...old.filter(p=>p.id!==d.pipeline.id)].slice(0,8));
      setMessage('Pipeline submitted. Refresh for actual workflow status.');toast.success('Pipeline submitted');
    }catch(e){setMessage(e.message);toast.error(e.message);}finally{setBusy(false);}
  }
@@ -28,7 +28,7 @@ export default function CircleConnection({configured}){
      <ConfirmDialog trigger={<Button size="sm" disabled={busy}><PackageCheck size={14}/> Build test APK</Button>} title="Build sample APK?" description="Runs one ordinary Android APK test on main with a disposable signing key. Uses existing CircleCI credits; does not build a root manager." action="Run test" onConfirm={()=>trigger(true)}/>
    </div>
    {message&&<p role="status">{message}</p>}
-   {items.map(p=><div key={p.id} className="gate"><span>Pipeline #{p.number||'—'} · {p.state||'submitted'}</span><span className="muted">{p.workflows?.map(w=>w.name+': '+w.status).join(' · ')||'Workflow status pending'}</span></div>)}
+   {items.map(p=><div key={p.id} className="gate"><span>Pipeline #{p.number||'—'} · {p.status||'unknown'}</span><span className="muted">{p.workflows?.map(w=>w.name+': '+w.status).join(' · ')||'Workflow status pending'}</span></div>)}
    </>:<small>Configure the CircleCI token, project slug and pipeline definition ID in Render.</small>}
    <a className="source-link" href="https://app.circleci.com/pipelines/github/chaitanya-92/Manager-SDK" target="_blank" rel="noreferrer">Open pipeline logs and APK artifacts <ExternalLink size={13}/></a>
  </section>;

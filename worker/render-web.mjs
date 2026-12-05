@@ -10,6 +10,19 @@ import {Readable} from 'node:stream';
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
 const digest=v=>createHash('sha256').update(v).digest();
 async function body(req){let n=0;const chunks=[];for await(const c of req){n+=c.length;if(n>750000)throw new Error('Request too large');chunks.push(c);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
+const terminalWorkflowStates=new Set(['success','failed','error','canceled','unauthorized','not_run']);
+export function pipelineStatus(p, workflows, now=Date.now()){
+ if(!Array.isArray(workflows))return {status:'unknown',active:true};
+ if(workflows.length){
+  const active=workflows.some(w=>!terminalWorkflowStates.has(w.status));
+  if(active)return {status:'active',active:true};
+  return {status:workflows.every(w=>w.status==='success')?'success':workflows.some(w=>['failed','error','unauthorized'].includes(w.status))?'failed':'finished',active:false};
+ }
+ if(['errored','error','failed','canceled'].includes(p.state))return {status:'failed',active:false};
+ const age=now-Date.parse(p.createdAt);
+ if(!Number.isFinite(age)||age<10*60*1000)return {status:'pending',active:true};
+ return {status:'unknown',active:false};
+}
 export function createRenderServer({dist=resolve('dist'),user='owner',password,origin,store,ci=null,remote=null}){
  if(typeof password!=='string'||password.length<24)throw new Error('Set a random owner password (24+ characters)');
  if(!origin||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw new Error('Set exact HTTPS workspace origin');
@@ -45,18 +58,23 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
    if(p==='/api/ci/pipelines'&&req.method==='GET'){
     if(!ci)return json(res,503,{error:'CircleCI not configured'});
     const pipelines=await ci.list();
-    const results=await Promise.all(pipelines.map(async p=>({...p,workflows:await ci.workflows(p.id).catch(()=>null)})));
+    const results=await Promise.all(pipelines.map(async p=>{
+     const workflows=await ci.workflows(p.id).catch(()=>null);
+     return {...p,workflows,...pipelineStatus(p,workflows)};
+    }));
     return json(res,200,{pipelines:results});
    }
    if(['/api/ci/verify','/api/ci/apk-smoke'].includes(p)&&req.method==='POST'){
     const kind=p==='/api/ci/apk-smoke'?'android-apk-smoke':'workspace-verification';
     if(!ci)return json(res,503,{error:'CircleCI not configured'});
     if(submitting||Date.now()-lastTrigger<60000)return json(res,429,{error:'Wait at least one minute between verification requests'});
-    submitting=true;lastTrigger=Date.now();
+    submitting=true;
     try{const recent=await ci.list();
-     if(recent.some(p=>['created','pending','setup-pending','setup','running'].includes(p.state)))return json(res,409,{error:'A recent pipeline is still pending; check CircleCI first'});
-     const statuses=await Promise.all(recent.map(p=>ci.workflows(p.id)));
-     if(statuses.some(ws=>ws.some(w=>['running','queued','on_hold','not_run'].includes(w.status))))return json(res,409,{error:'A recent workflow is active; check CircleCI first'});
+     const statuses=await Promise.all(recent.map(async p=>pipelineStatus(p,await ci.workflows(p.id))));
+     if(statuses.some(s=>s.active))return json(res,409,{error:'A recent workflow is active or awaiting status; check CircleCI first'});
+     // Only start the cooldown when a submission is actually attempted.
+     // Retain it even if the provider response is lost, to avoid duplicate jobs.
+     lastTrigger=Date.now();
      return json(res,202,{pipeline:await ci.trigger(kind),kind});
     }finally{submitting=false;}
    }

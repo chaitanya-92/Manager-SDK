@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {once} from 'node:events';import {createRenderServer} from '../worker/render-web.mjs';import {cleanProject,createProjectStore} from '../worker/project-store.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {once} from 'node:events';import {createRenderServer,pipelineStatus} from '../worker/render-web.mjs';import {cleanProject,createProjectStore} from '../worker/project-store.mjs';
 const config={framework:'kernelsu',name:'Demo',package:'com.example.demo',commit:'a'.repeat(40),rootVerified:true};
 test('project records contain only validated configuration',()=>{assert.equal(cleanProject(config).rootVerified,undefined);assert.throws(()=>cleanProject({...config,logo:'https://example.com/logo.png'}));assert.throws(()=>cleanProject({...config,commit:'main'}));});
 test('store uses server credentials only and fixed resource',async()=>{const s=createProjectStore('https://example.supabase.co','sb_secret_test',async(u,o)=>{assert.match(u,/\/rest\/v1\/manager_sdk_projects/);assert.equal(o.headers.apikey,'sb_secret_test');assert.equal(o.headers.Authorization,undefined);return new Response(JSON.stringify([{id:'test',config:cleanProject(config)}]));});assert.equal((await s.save(config)).id,'test');assert.throws(()=>createProjectStore('https://example.com','secret'));});
@@ -16,5 +16,29 @@ test('APK smoke endpoint requires owner auth, uses fixed kind and shares trigger
   assert.equal((await call('/api/ci/apk-smoke')).status,202);
   assert.deepEqual(kinds,['android-apk-smoke']);
   assert.equal((await call('/api/ci/verify')).status,429);
+ }finally{await new Promise(r=>server.close(r));}
+});
+
+test('created pipeline state does not override completed workflow status',()=>{
+ const p={state:'created',createdAt:new Date().toISOString()};
+ assert.deepEqual(pipelineStatus(p,[{status:'success'}]),{status:'success',active:false});
+ assert.deepEqual(pipelineStatus(p,[{status:'failed'}]),{status:'failed',active:false});
+ assert.equal(pipelineStatus(p,[{status:'running'}]).active,true);
+ assert.equal(pipelineStatus(p,[]).active,true);
+ assert.equal(pipelineStatus(p,null).active,true);
+});
+test('active workflow rejection does not start submission cooldown',async()=>{
+ const password='c'.repeat(32),origin='https://manager.example.com';
+ let status='running',count=0;
+ const ci={list:async()=>[{id:'test',state:'created',createdAt:new Date().toISOString()}],workflows:async()=>[{status}],trigger:async()=>{count++;return {number:22};}};
+ const server=createRenderServer({password,origin,ci});server.listen(0,'127.0.0.1');await once(server,'listening');
+ const base='http://127.0.0.1:'+server.address().port,headers={Authorization:'Basic '+Buffer.from('owner:'+password).toString('base64'),Origin:origin,'Content-Type':'application/json'};
+ try{
+  const call=()=>fetch(base+'/api/ci/apk-smoke',{method:'POST',headers,body:'{}'});
+  assert.equal((await call()).status,409);
+  status='success';
+  assert.equal((await call()).status,202);
+  assert.equal(count,1);
+  assert.equal((await call()).status,429);
  }finally{await new Promise(r=>server.close(r));}
 });
