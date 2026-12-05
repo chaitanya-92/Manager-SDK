@@ -15,3 +15,7 @@ Only trusted, reviewed upstream source is allowed. This is not a hardened sandbo
 
 
 The latest stable release is resolved by the worker on each build request and must match a reviewed framework:commit entry. Entry order no longer selects a default. No fallback to an older source is allowed; update the owner-reviewed catalog when a new release is approved.
+
+## Persistent signing identity lifecycle
+
+The existing dedicated worker stores one signing identity per framework and application ID on its private persistent filesystem. New identities are generated in a private staging directory and published atomically only when both key and password exist. A lock prevents concurrent creation. Existing incomplete identities, invalid password files and symlinks fail closed; never regenerate a replacement automatically. If a crashed process leaves a lock, verify no build process is active before removing only the stale lock directory. Back up the complete identity directory securely. Do not copy signing secrets into GitHub, CircleCI logs, project configuration records or the Render free instance filesystem. This improves the dedicated worker's identity lifecycle; no persistent signing service is yet deployed, and the key does not establish engine authorization. Unit tests use placeholder files, not production keys.

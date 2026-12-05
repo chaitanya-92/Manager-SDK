@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process';
-import {mkdir,readFile,writeFile,chmod,readdir,copyFile,stat} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,readdir} from 'node:fs/promises';
+import {ensureSigningIdentity} from './signing-identity.mjs';
 import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {randomBytes,createHash} from 'node:crypto';
@@ -32,7 +33,6 @@ export function run(cmd,args,{cwd,env={},log=()=>{},secrets=[],capture=false}={}
   p.on('close',code=>code===0?resolve(out.trim()):reject(new Error(cmd+' failed ('+code+'): '+redact(err.slice(-1500)))));
  });
 }
-async function exists(p){try{return (await stat(p)).isFile();}catch{return false;}}
 export async function build(c,id,log){
  const errors=validateBuild(c);if(errors.length)throw new Error(errors.join(' '));
  if(process.platform!=='linux'||process.arch!=='x64')throw new Error('Native build worker requires x86_64 Linux. Use a dedicated Linux machine or VM.');
@@ -40,8 +40,8 @@ export async function build(c,id,log){
  const ndk=process.env.ANDROID_NDK_HOME||process.env.ANDROID_NDK_ROOT;
  if(!sdk||!ndk)throw new Error('Configure ANDROID_HOME and ANDROID_NDK_HOME first.');
  if(!/^[a-f0-9-]{36}$/.test(id))throw new Error('Invalid job ID');
- const work=join(home,'jobs',id),up=join(work,'upstream'),keys=join(home,'keys',signingId(c));
- await mkdir(work,{recursive:true,mode:0o700});await mkdir(keys,{recursive:true,mode:0o700});await chmod(keys,0o700);
+ const work=join(home,'jobs',id),up=join(work,'upstream');
+ await mkdir(work,{recursive:true,mode:0o700});
  const opts={log};const source=frameworks[c.framework],branch=getFork(c.framework).branch;
  if(c.fork===true){log('Preparing GitHub fork (unmodified upstream; no client data pushed).');await run('gh',['repo','fork',source,'--clone=false','--remote=false'],opts);}
  log('Cloning pinned upstream source');await run('git',['clone','--branch',branch,'--no-single-branch',source+'.git',up],opts);
@@ -50,11 +50,9 @@ export async function build(c,id,log){
  await run('git',['submodule','update','--init','--recursive'],{...opts,cwd:up});
  if(c.logo){const p=join(work,'logo.png');await writeFile(p,Buffer.from(c.logo.split(',')[1],'base64'));await run('python3',[new URL('./patch-logo.py',import.meta.url).pathname,p,up],opts);}
  if(c.framework==='next')await run('python3',[new URL('./patch-next-name.py',import.meta.url).pathname],{...opts,cwd:work,env:{ROOTLAB_APP_NAME:c.name}});
- const key=join(keys,'client.p12'),passwordFile=join(keys,'password'),alias='manager';
- const haveKey=await exists(key),havePass=await exists(passwordFile);
- if(haveKey!==havePass)throw new Error('Incomplete signing identity: restore backup rather than generating a replacement.');
- if(!haveKey){const pass=randomBytes(32).toString('hex');await writeFile(passwordFile,pass,{mode:0o600,flag:'wx'});await run('keytool',['-genkeypair','-alias',alias,'-keyalg','RSA','-keysize','2048','-validity','10000','-storetype','PKCS12','-dname','CN=Manager SDK client','-keystore',key,'-storepass:env','MSDK_PASS','-keypass:env','MSDK_PASS'],{...opts,env:{MSDK_PASS:pass},secrets:[pass]});await chmod(key,0o600);}
- const pass=(await readFile(passwordFile,'utf8')).trim();
+ const {key,pass,alias}=await ensureSigningIdentity(join(home,'keys'),signingId(c),async ({key,pass,alias})=>{
+  await run('keytool',['-genkeypair','-alias',alias,'-keyalg','RSA','-keysize','2048','-validity','10000','-storetype','PKCS12','-dname','CN=Manager SDK client','-keystore',key,'-storepass:env','MSDK_PASS','-keypass:env','MSDK_PASS'],{...opts,env:{MSDK_PASS:pass},secrets:[pass]});
+ });
  const env={ANDROID_HOME:sdk,ANDROID_SDK_ROOT:sdk,ANDROID_NDK_HOME:ndk,ANDROID_NDK_ROOT:ndk};
  log('Compiling upstream native userspace components');
  await run('bash',[new URL('./native.sh',import.meta.url).pathname,c.framework],{...opts,cwd:up,env});
