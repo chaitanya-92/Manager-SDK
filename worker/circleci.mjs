@@ -5,6 +5,18 @@ export function createCircleClient(env=process.env,request=fetch){
  if(!token&&!slug&&!definition)return null;
  if(!token||!slugPattern.test(slug||'')||!uuid.test(definition||''))return null;
  const project='/project/'+slug;
+ const normalizeSlug=s=>String(s||'').replace(/^gh\//,'github/');
+ const diagnosticJobs=new Set(['android-apk-smoke-test','upstream-packaging-check']);
+ const filesAllowed=new Set(['android-build-test.apk','signature-report.txt','package-report.txt','manifest-report.txt','SHA256SUMS','result.txt']);
+ function safeArtifact(a){
+  if(typeof a.path!=='string'||!filesAllowed.has(a.path.split('/').at(-1)))return null;
+  if(!/^android-apk-smoke\/|^upstream-packaging-report\//.test(a.path))return null;
+  try{
+   const u=new URL(a.url);
+   if(u.protocol!=='https:'||u.username||u.password||u.port||!(/^(?:[a-z0-9-]+\.)*circle-artifacts\.com$/i.test(u.hostname)))return null;
+   return {path:a.path,url:u.href};
+  }catch{return null;}
+ }
  async function call(path,options={}){
   const res=await request('https://circleci.com/api/v2'+path,{...options,headers:{'Circle-Token':token,'Accept':'application/json','Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
   if(!res.ok)throw new Error('CircleCI API returned HTTP '+res.status);
@@ -16,6 +28,24 @@ export function createCircleClient(env=process.env,request=fetch){
  return {
   async list(){const data=await call(project+'/pipeline?branch=main');return (data.items||[]).filter(p=>uuid.test(p.id||'')).slice(0,8).map(summarize);},
   async workflows(id){if(!uuid.test(id))throw new Error('Invalid pipeline ID');const data=await call('/pipeline/'+id+'/workflow');return (data.items||[]).map(w=>({name:w.name,status:w.status,id:uuid.test(w.id||'')?w.id:null}));},
+  async artifacts(pipelineId){
+   if(!uuid.test(pipelineId))throw new Error('Invalid pipeline ID');
+   const recent=await this.list();
+   if(!recent.some(p=>p.id===pipelineId))throw new Error('Pipeline is not in the configured project recent history');
+   const workflows=await this.workflows(pipelineId);
+   const result=[];
+   for(const w of workflows.filter(w=>w.status==='success'&&w.id&&['android-apk-smoke','upstream-packaging-validation'].includes(w.name))){
+    const data=await call('/workflow/'+w.id+'/job');
+    for(const job of (data.items||[]).slice(0,12)){
+     if(job.status!=='success'||!diagnosticJobs.has(job.name)||normalizeSlug(job.project_slug)!==normalizeSlug(slug)||!Number.isSafeInteger(job.job_number)||job.job_number<1)continue;
+     const assets=await call(project+'/'+job.job_number+'/artifacts');
+     for(const a of (assets.items||[]).slice(0,30)){
+      const item=safeArtifact(a);if(item)result.push({...item,job:job.name});
+     }
+    }
+   }
+   return result;
+  },
   async trigger(kind='workspace-verification'){
   if(!['workspace-verification','android-apk-smoke','upstream-packaging-validation'].includes(kind))throw new Error('Unsupported verification kind');
   const payload={definition_id:definition,config:{branch:'main'},checkout:{branch:'main'}};

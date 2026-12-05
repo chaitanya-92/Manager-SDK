@@ -21,3 +21,20 @@ test('pipeline and workflow links derive from validated project and identifiers'
  const ws=await client.workflows(id);
  assert.equal(ws[0].id,id);assert.equal(ws[1].id,null);
 });
+
+test('artifact discovery is confined to recent project diagnostics and approved file URLs',async()=>{
+ const calls=[];
+ const client=createCircleClient(env,async url=>{
+  calls.push(url);
+  let data;
+  if(url.endsWith('/pipeline?branch=main'))data={items:[{id,number:20}]};
+  else if(url.endsWith('/workflow'))data={items:[{id,name:'android-apk-smoke',status:'success'}]};
+  else if(url.endsWith('/job'))data={items:[{name:'android-apk-smoke-test',status:'success',project_slug:'github/chaitanya-92/Manager-SDK',job_number:20},{name:'android-apk-smoke-test',status:'success',project_slug:'github/other/project',job_number:99}]};
+  else if(url.endsWith('/20/artifacts'))data={items:[{path:'android-apk-smoke/android-build-test.apk',url:'https://output.circle-artifacts.com/test.apk'},{path:'android-apk-smoke/secret.txt',url:'https://output.circle-artifacts.com/secret'},{path:'android-apk-smoke/package-report.txt',url:'https://evil.example/report'}]};
+  else throw Error('Unexpected request '+url);
+  return new Response(JSON.stringify(data));
+ });
+ assert.deepEqual(await client.artifacts(id),[{path:'android-apk-smoke/android-build-test.apk',url:'https://output.circle-artifacts.com/test.apk',job:'android-apk-smoke-test'}]);
+ await assert.rejects(client.artifacts('00000000-0000-0000-0000-000000000000'),/not in the configured project/);
+ assert.equal(calls.some(u=>u.endsWith('/99/artifacts')),false);
+});

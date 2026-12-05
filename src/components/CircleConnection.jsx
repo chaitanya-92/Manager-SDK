@@ -13,6 +13,12 @@ async function call(path,options){
 export default function CircleConnection({configured}){
  const [busy,setBusy]=useState(false),[items,setItems]=useState([]),[message,setMessage]=useState('');
  const requestBusy=useRef(false);
+ const [artifactState,setArtifactState]=useState({});
+ async function showArtifacts(p){
+   setArtifactState(old=>({...old,[p.id]:{loading:true}}));
+   try{const d=await call('/api/ci/pipelines/'+encodeURIComponent(p.id)+'/artifacts');setArtifactState(old=>({...old,[p.id]:{items:d.artifacts||[]}}));}
+   catch(e){setArtifactState(old=>({...old,[p.id]:{error:e.message}}));}
+ }
  const refresh=useCallback(async(quiet=false)=>{
    if(requestBusy.current)return;
    requestBusy.current=true;
@@ -55,6 +61,13 @@ export default function CircleConnection({configured}){
        {p.workflows?.length?p.workflows.map((w,i)=><span key={w.id||i} className="muted">{w.name}: {w.status}{p.url&&w.id&&<> · <a href={p.url+'/workflows/'+w.id} target="_blank" rel="noreferrer">Workflow logs</a></>}</span>):<span className="muted">Workflow status pending</span>}
        {p.url&&<a className="btn btn-sm" href={p.url} target="_blank" rel="noreferrer">Open pipeline <ExternalLink size={13}/></a>}
      </div>
+     {p.status==='success'&&p.workflows?.some(w=>['android-apk-smoke','upstream-packaging-validation'].includes(w.name))&&<div className="w-full flex flex-col gap-2">
+       <Button variant="outline" size="sm" disabled={artifactState[p.id]?.loading} onClick={()=>showArtifacts(p)}>{artifactState[p.id]?.loading?'Loading artifacts…':'View diagnostic artifacts'}</Button>
+       {artifactState[p.id]?.error&&<small role="alert">{artifactState[p.id].error}</small>}
+       {artifactState[p.id]?.items?.length===0&&<small>No retained artifacts returned. Check the provider job.</small>}
+       {artifactState[p.id]?.items?.map(a=><a key={a.url} className="source-link break-all" href={a.url} target="_blank" rel="noreferrer">{a.path.split('/').at(-1)} <ExternalLink size={13}/></a>)}
+       {artifactState[p.id]?.items?.length>0&&<small>Provider download may require CircleCI sign-in. Diagnostic APKs are not manager releases.</small>}
+     </div>}
    </div>)}
    </>:<small>Configure the CircleCI token, project slug and pipeline definition ID in Render.</small>}
    <a className="source-link" href="https://app.circleci.com/pipelines/github/chaitanya-92/Manager-SDK" target="_blank" rel="noreferrer">Open pipeline logs and APK artifacts <ExternalLink size={13}/></a>

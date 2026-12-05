@@ -55,6 +55,11 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
     const resultData=await result.json();
     return json(res,result.status,resultData);
    }
+   const artifactMatch=p.match(/^\/api\/ci\/pipelines\/([0-9a-f-]{36})\/artifacts$/i);
+   if(artifactMatch&&req.method==='GET'){
+    if(!ci)return json(res,503,{error:'CircleCI not configured'});
+    return json(res,200,{artifacts:await ci.artifacts(artifactMatch[1])});
+   }
    if(p==='/api/ci/pipelines'&&req.method==='GET'){
     if(!ci)return json(res,503,{error:'CircleCI not configured'});
     const pipelines=await ci.list();
