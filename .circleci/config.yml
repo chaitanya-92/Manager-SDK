@@ -6,6 +6,9 @@ parameters:
   android-apk-smoke-test:
     type: boolean
     default: false
+  upstream-source-check:
+    type: boolean
+    default: false
 jobs:
   verify-workspace:
     docker:
@@ -83,6 +86,16 @@ jobs:
       - store_artifacts:
           path: /tmp/rootlab-apk-smoke-artifacts
           destination: android-apk-smoke
+  upstream-source-check:
+    docker:
+      - image: cimg/android:2026.11
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Validate unmodified upstream Android source compilation
+          command: timeout 15m bash ci/upstream-source-check.sh
+          no_output_timeout: 5m
 workflows:
   workspace-verification:
     when:
@@ -90,6 +103,7 @@ workflows:
         or:
           - << pipeline.parameters.android-environment-check >>
           - << pipeline.parameters.android-apk-smoke-test >>
+          - << pipeline.parameters.upstream-source-check >>
     jobs:
       - verify-workspace
   android-environment-diagnostics:
@@ -103,6 +117,13 @@ workflows:
     when: << pipeline.parameters.android-apk-smoke-test >>
     jobs:
       - android-apk-smoke-test:
+          filters:
+            branches:
+              only: main
+  upstream-source-validation:
+    when: << pipeline.parameters.upstream-source-check >>
+    jobs:
+      - upstream-source-check:
           filters:
             branches:
               only: main
