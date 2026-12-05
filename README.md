@@ -1,6 +1,6 @@
 # Manager SDK
 
-Local-first terminal workspace for KernelSU and KernelSU Next project preparation. Uses React, DaisyUI, Radix Select (the primitive used by shadcn/ui), Lucide and React Bits AnimatedContent.
+Root Lab is a local-first workspace for KernelSU, KernelSU Next and KowSU project preparation. It uses React, Tailwind, existing DaisyUI styles, shared shadcn-style Radix primitives, Sonner, Lucide and React Bits AnimatedContent. The fork catalog and build capability checks are centralized in `src/forks.mjs`. KowSU supports manifests and upstream release browsing; custom native compilation is deliberately disabled until its adapter is validated. Existing KernelSU and Next adapters still require native and device verification.
 
 ## Run
 

@@ -5,10 +5,14 @@ import {join,resolve} from 'node:path';
 import {randomBytes,createHash} from 'node:crypto';
 import {validate,frameworks} from '../src/model.mjs';
 export const home=resolve(process.env.MANAGER_SDK_HOME||join(homedir(),'.manager-sdk'));
-const branches={kernelsu:'main',next:'dev'};
+import {getFork} from '../src/forks.mjs';
 export function validateBuild(c){
  const errors=validate(c);
- if(c.framework==='next'&&c.package!=='com.rifsxd.ksunext')errors.push('KernelSU Next requires its upstream application ID in this adapter.');
+ if(Object.hasOwn(frameworks,c.framework)) {
+  const fork=getFork(c.framework);
+  if(!fork.customBuild)errors.push('Native build adapter is not verified for '+fork.name+'.');
+  if(fork.applicationId&&c.package!==fork.applicationId)errors.push(fork.name+' requires its upstream application ID in this adapter.');
+ }
  if(!/^[a-zA-Z0-9][a-zA-Z0-9 _.-]{0,47}$/.test(c.name||''))errors.push('Build names must use 1–48 letters, numbers, spaces, dots, underscores or hyphens.');
  if(c.logo&&(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.logo)||c.logo.length>700000))errors.push('Logo must be a PNG up to 512 KiB.');
  return errors;
@@ -38,7 +42,7 @@ export async function build(c,id,log){
  if(!/^[a-f0-9-]{36}$/.test(id))throw new Error('Invalid job ID');
  const work=join(home,'jobs',id),up=join(work,'upstream'),keys=join(home,'keys',signingId(c));
  await mkdir(work,{recursive:true,mode:0o700});await mkdir(keys,{recursive:true,mode:0o700});await chmod(keys,0o700);
- const opts={log};const source=frameworks[c.framework],branch=branches[c.framework];
+ const opts={log};const source=frameworks[c.framework],branch=getFork(c.framework).branch;
  if(c.fork===true){log('Preparing GitHub fork (unmodified upstream; no client data pushed).');await run('gh',['repo','fork',source,'--clone=false','--remote=false'],opts);}
  log('Cloning pinned upstream source');await run('git',['clone','--branch',branch,'--no-single-branch',source+'.git',up],opts);
  await run('git',['checkout','--detach',c.commit],{...opts,cwd:up});

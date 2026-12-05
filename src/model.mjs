@@ -1,4 +1,5 @@
-export const frameworks = Object.freeze({ kernelsu: 'https://github.com/tiann/KernelSU', next: 'https://github.com/KernelSU-Next/KernelSU-Next' });
+import {frameworks} from './forks.mjs';
+export {frameworks} from './forks.mjs';
 export function validate(c) {
  const errors=[];
  if(!Object.hasOwn(frameworks,c.framework)) errors.push('Select a supported framework.');
