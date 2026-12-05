@@ -1,3 +1,8 @@
-import React from 'react';import * as Select from '@radix-ui/react-select';import {Check,ChevronDown,ChevronUp,Cpu} from 'lucide-react';
-import {forks as choices} from '../forks.mjs';
-export default function FrameworkSelect({value,onChange}){return <Select.Root value={value} onValueChange={onChange}><Select.Trigger id="framework" className="framework-trigger" aria-label="Framework"><Cpu size={16}/><Select.Value/><Select.Icon><ChevronDown size={15}/></Select.Icon></Select.Trigger><Select.Portal><Select.Content className="framework-menu" position="popper" sideOffset={6} collisionPadding={12}><Select.ScrollUpButton className="select-scroll"><ChevronUp size={15}/></Select.ScrollUpButton><Select.Viewport>{choices.map(c=><Select.Item className="framework-option" key={c.id} value={c.id}><div><Select.ItemText>{c.name}</Select.ItemText><small>{c.description}</small></div><Select.ItemIndicator><Check size={16}/></Select.ItemIndicator></Select.Item>)}</Select.Viewport><Select.ScrollDownButton className="select-scroll"><ChevronDown size={15}/></Select.ScrollDownButton></Select.Content></Select.Portal></Select.Root>}
+import React from 'react';
+import {Cpu} from 'lucide-react';
+import {forks} from '../forks.mjs';
+import {SelectField} from './ui/select.jsx';
+
+export default function FrameworkSelect({value,onChange}) {
+  return <SelectField id="framework" label="Framework" value={value} onChange={onChange} options={forks} icon={Cpu}/>;
+}
