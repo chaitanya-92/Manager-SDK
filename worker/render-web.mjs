@@ -48,12 +48,16 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
     const results=await Promise.all(pipelines.map(async p=>({...p,workflows:await ci.workflows(p.id).catch(()=>null)})));
     return json(res,200,{pipelines:results});
    }
-   if(p==='/api/ci/verify'&&req.method==='POST'){
+   if(['/api/ci/verify','/api/ci/apk-smoke'].includes(p)&&req.method==='POST'){
+    const kind=p==='/api/ci/apk-smoke'?'android-apk-smoke':'workspace-verification';
     if(!ci)return json(res,503,{error:'CircleCI not configured'});
     if(submitting||Date.now()-lastTrigger<60000)return json(res,429,{error:'Wait at least one minute between verification requests'});
     submitting=true;lastTrigger=Date.now();
-    try{const recent=await ci.list();if(recent.some(p=>['created','pending','setup-pending','setup','running'].includes(p.state)))return json(res,409,{error:'A recent pipeline is still pending; check CircleCI first'});
-     return json(res,202,{pipeline:await ci.trigger(),kind:'workspace-verification'});
+    try{const recent=await ci.list();
+     if(recent.some(p=>['created','pending','setup-pending','setup','running'].includes(p.state)))return json(res,409,{error:'A recent pipeline is still pending; check CircleCI first'});
+     const statuses=await Promise.all(recent.map(p=>ci.workflows(p.id)));
+     if(statuses.some(ws=>ws.some(w=>['running','queued','on_hold','not_run'].includes(w.status))))return json(res,409,{error:'A recent workflow is active; check CircleCI first'});
+     return json(res,202,{pipeline:await ci.trigger(kind),kind});
     }finally{submitting=false;}
    }
    if(p==='/api/projects'&&['GET','POST'].includes(req.method)){

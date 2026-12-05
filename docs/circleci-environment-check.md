@@ -18,3 +18,7 @@ Pipeline 13 confirmed the stock Android image and JDK/SDK tools, but its NDK dir
 ## Ordinary Android APK smoke test
 
 Pipeline 15 confirmed the NDK r29 compiler. The next opt-in workflow builds a simple non-privileged Android activity using the installed API 36 SDK, Java compiler, D8, AAPT2, zipalign and apksigner. Select main and set only the Boolean parameter `android-apk-smoke-test` to true. The test uploads a small APK, signature and package reports, and checksum to CircleCI Artifacts. The signing key is disposable and is deleted at the end of the job; do not use it for production apps. No manager sources, engine authorization, device root, or persistent signing is tested. Normal pushes still run workspace verification. The test uses Docker medium and the compilation step is bounded to five minutes; executor startup and artifact upload are additional. Do not buy credits or upgrade the plan for this test.
+
+## Triggering the ordinary APK test from Render
+
+Pipeline 20 succeeded and published the APK and verification reports. The authenticated hosted workspace can now submit the same fixed test from Cloud build diagnostics > Build test APK, using the existing CircleCI connection. The API accepts no custom branch or build inputs. Check the current free credit allowance before confirming. Refresh pipelines to inspect provider-reported status and open CircleCI to obtain the artifacts. The button does not enable manager builds or validate engine authorization. No persistent worker or production signing is introduced by this change.
