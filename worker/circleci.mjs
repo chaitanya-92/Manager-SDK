@@ -15,9 +15,10 @@ export function createCircleClient(env=process.env,request=fetch){
   async list(){const data=await call(project+'/pipeline?branch=main');return (data.items||[]).filter(p=>uuid.test(p.id||'')).slice(0,8).map(summarize);},
   async workflows(id){if(!uuid.test(id))throw new Error('Invalid pipeline ID');const data=await call('/pipeline/'+id+'/workflow');return (data.items||[]).map(w=>({name:w.name,status:w.status}));},
   async trigger(kind='workspace-verification'){
-  if(!['workspace-verification','android-apk-smoke'].includes(kind))throw new Error('Unsupported verification kind');
+  if(!['workspace-verification','android-apk-smoke','upstream-packaging-validation'].includes(kind))throw new Error('Unsupported verification kind');
   const payload={definition_id:definition,config:{branch:'main'},checkout:{branch:'main'}};
   if(kind==='android-apk-smoke')payload.parameters={'android-environment-check':false,'android-apk-smoke-test':true};
+  if(kind==='upstream-packaging-validation')payload.parameters={'upstream-packaging-check':true};
   const data=await call(project+'/pipeline/run',{method:'POST',body:JSON.stringify(payload)});if(!uuid.test(data.id||''))throw new Error('CircleCI did not create a pipeline');return summarize(data);}
  };
 }

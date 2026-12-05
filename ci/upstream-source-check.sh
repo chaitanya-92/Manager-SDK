@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# Compile the unmodified upstream Android source only. No APK packaging,
-# kernel changes, native daemon packaging, signing credentials or device access.
+# Validate upstream Android compilation or Gradle packaging.
+# No kernel changes, native daemon repacking, production signing, or device access.
 set -euo pipefail
 umask 077
+mode="${1:-source}"
+case "$mode" in
+  source) tasks=(:app:compileReleaseKotlin :app:compileReleaseJavaWithJavac);;
+  packaging) tasks=(:app:assembleRelease);;
+  *) echo "Unsupported validation mode" >&2; exit 2;;
+esac
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 test -n "$sdk"
 test -x "$sdk/cmdline-tools/latest/bin/sdkmanager"
@@ -20,5 +26,23 @@ echo "Pinned upstream source: $revision"
 cd "$tmp/upstream/manager"
 # Use the repository's declared Gradle wrapper, not the global Gradle installation.
 # Do not pass application identity overrides or project credentials.
-env -i HOME="$tmp/home" PATH="$PATH" JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}" ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" GRADLE_USER_HOME="$tmp/gradle" LANG=C.UTF-8 CI=true bash ./gradlew --no-daemon --max-workers=2 --console=plain :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac
-echo "Upstream Android source compilation passed. No manager APK, engine authorization or device operation was tested."
+env -i HOME="$tmp/home" PATH="$PATH" JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}" ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" GRADLE_USER_HOME="$tmp/gradle" LANG=C.UTF-8 CI=true bash ./gradlew --no-daemon --max-workers=2 --console=plain "${tasks[@]}"
+if [ "$mode" = source ]; then
+  echo "Upstream Android source compilation passed. No manager APK, engine authorization or device operation was tested."
+else
+  report=/tmp/rootlab-upstream-packaging-report
+  mkdir -p "$report"
+  mapfile -t apks < <(find app/build/outputs/apk/release -type f -name '*.apk')
+  test "${#apks[@]}" -eq 1
+  apk="${apks[0]}"
+  test -s "$apk"
+  "$sdk/build-tools/37.0.0/aapt" dump badging "$apk" > "$report/package-report.txt"
+  grep -F "package: name='me.weishu.kernelsu'" "$report/package-report.txt"
+  {
+    printf 'Source commit: %s\n' "$revision"
+    printf 'Gradle packaging: passed\n'
+    printf 'APK bytes: %s\n' "$(stat -c%s "$apk")"
+    printf 'Scope: upstream Gradle intermediate only; no daemon repacking, production signing or engine verification.\n'
+  } | tee "$report/result.txt"
+  # Publish diagnostic text only. The temporary APK is discarded.
+fi

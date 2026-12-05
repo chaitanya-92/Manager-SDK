@@ -9,6 +9,9 @@ parameters:
   upstream-source-check:
     type: boolean
     default: false
+  upstream-packaging-check:
+    type: boolean
+    default: false
 jobs:
   verify-workspace:
     docker:
@@ -96,6 +99,19 @@ jobs:
           name: Validate unmodified upstream Android source compilation
           command: timeout 15m bash ci/upstream-source-check.sh
           no_output_timeout: 5m
+  upstream-packaging-check:
+    docker:
+      - image: cimg/android:2026.11
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Check unmodified upstream Gradle APK packaging
+          command: timeout 15m bash ci/upstream-source-check.sh packaging
+          no_output_timeout: 5m
+      - store_artifacts:
+          path: /tmp/rootlab-upstream-packaging-report
+          destination: upstream-packaging-report
 workflows:
   workspace-verification:
     when:
@@ -104,6 +120,7 @@ workflows:
           - << pipeline.parameters.android-environment-check >>
           - << pipeline.parameters.android-apk-smoke-test >>
           - << pipeline.parameters.upstream-source-check >>
+          - << pipeline.parameters.upstream-packaging-check >>
     jobs:
       - verify-workspace
   android-environment-diagnostics:
@@ -124,6 +141,13 @@ workflows:
     when: << pipeline.parameters.upstream-source-check >>
     jobs:
       - upstream-source-check:
+          filters:
+            branches:
+              only: main
+  upstream-packaging-validation:
+    when: << pipeline.parameters.upstream-packaging-check >>
+    jobs:
+      - upstream-packaging-check:
           filters:
             branches:
               only: main

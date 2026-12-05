@@ -8,3 +8,8 @@ test('ordinary APK test uses fixed main and predefined parameters only',async()=
  await assert.rejects(client.trigger('unknown'),/Unsupported verification kind/);
  assert.equal((await client.trigger('android-apk-smoke')).number,20);
 });
+
+test('upstream packaging validation uses fixed diagnostic parameter on main',async()=>{
+ const client=createCircleClient(env,async(url,o)=>{assert.deepEqual(JSON.parse(o.body),{definition_id:id,config:{branch:'main'},checkout:{branch:'main'},parameters:{'upstream-packaging-check':true}});return new Response(JSON.stringify({id,number:26,state:'created'}));});
+ assert.equal((await client.trigger('upstream-packaging-validation')).number,26);
+});
