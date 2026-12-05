@@ -3,6 +3,9 @@ parameters:
   android-environment-check:
     type: boolean
     default: false
+  android-apk-smoke-test:
+    type: boolean
+    default: false
 jobs:
   verify-workspace:
     docker:
@@ -68,16 +71,38 @@ jobs:
             for tool in rustup cargo python3 git; do
               if command -v "$tool" >/dev/null; then "$tool" --version; else echo "$tool: missing"; fi
             done
+  android-apk-smoke-test:
+    docker:
+      - image: cimg/android:2026.11
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Compile, sign and verify ordinary Android test APK
+          command: timeout 5m bash ci/android-apk-smoke.sh
+      - store_artifacts:
+          path: /tmp/rootlab-apk-smoke-artifacts
+          destination: android-apk-smoke
 workflows:
   workspace-verification:
     when:
-      not: << pipeline.parameters.android-environment-check >>
+      not:
+        or:
+          - << pipeline.parameters.android-environment-check >>
+          - << pipeline.parameters.android-apk-smoke-test >>
     jobs:
       - verify-workspace
   android-environment-diagnostics:
     when: << pipeline.parameters.android-environment-check >>
     jobs:
       - android-environment-check:
+          filters:
+            branches:
+              only: main
+  android-apk-smoke:
+    when: << pipeline.parameters.android-apk-smoke-test >>
+    jobs:
+      - android-apk-smoke-test:
           filters:
             branches:
               only: main
