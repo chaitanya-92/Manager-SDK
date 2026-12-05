@@ -9,6 +9,7 @@ import {createRemoteWorker,allowedWorkerRoute} from './remote-worker.mjs';
 import {Readable} from 'node:stream';
 import {configuredSigning} from './cloud-signing.mjs';
 import {ApkInputError,maxApkBytes} from './apk-signing.mjs';
+import {compileBrandingPreview} from './branding-preview.mjs';
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
 const digest=v=>createHash('sha256').update(v).digest();
 async function body(req){let n=0;const chunks=[];for await(const c of req){n+=c.length;if(n>750000)throw new Error('Request too large');chunks.push(c);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
@@ -98,6 +99,23 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
      lastTrigger=Date.now();
      return json(res,202,{pipeline:await ci.trigger(kind),kind});
     }finally{submitting=false;}
+   }
+   const previewMatch=p.match(/^\/api\/projects\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/branding-preview$/i);
+   if(previewMatch&&req.method==='POST'){
+    if(!store||!signing)return json(res,503,{error:'Cloud signing is not configured'});
+    if(apkSigning)return json(res,429,{error:'Another APK operation is active'});
+    apkSigning=true;
+    try{
+     const project=await store.get(previewMatch[1]);
+     if(!project)return json(res,404,{error:'Saved project not found'});
+     const preview=await compileBrandingPreview(project.config);
+     const identity=await signing.ensure(preview.applicationId);
+     const result=await signing.signApk(preview.applicationId,preview.bytes);
+     if(result.certificateSha256!==identity.certificateSha256)throw Error('Preview signer mismatch');
+     res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Length':result.apk.length,'Content-Disposition':'attachment; filename="branding-preview.apk"','X-APK-SHA256':result.sha256,'X-Signer-SHA256':result.certificateSha256,'X-Preview-Application-ID':preview.applicationId,'Cache-Control':'no-store'});
+     return res.end(result.apk);
+    }catch{return json(res,422,{error:'Branding preview could not be compiled and signed. No APK released.'});}
+    finally{apkSigning=false;}
    }
    if(apkSignMatch&&req.method==='POST'){
     if(!store||!signing)return json(res,503,{error:'Cloud signing is not configured'});

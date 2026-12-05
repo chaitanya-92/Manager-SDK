@@ -1,0 +1,5 @@
+# One-click Android branding preview
+
+Client projects offers a separate Build signed branding preview action. Render compiles a fixed, ordinary Android activity with the saved name and optional PNG icon, generates or reuses a separate preview identity, signs the APK and returns it for checksum-verified download. No MacBook, manual APK upload or CircleCI pipeline is required.
+
+The package is a stable hash-derived ID in org.rootlab.preview.*. Its certificate is separate from the project's manager certificate, so it cannot replace the intended manager. The launchable activity explicitly states it is a branding preview, requests no permissions, and contains no root or engine functionality. PNGs are limited to 512 x 512. The runtime uses Debian-packaged Android tools with target SDK 29 for this preview only. The action does not enable Build custom APK or claim KernelSU compilation, native packaging or device compatibility. Docker integration tests exercise real compilation and signing.
