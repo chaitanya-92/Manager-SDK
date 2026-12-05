@@ -1,10 +1,10 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl apksigner aapt zipalign && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openssl apksigner aapt zipalign android-framework-res && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
 RUN npm install --no-audit --no-fund
 COPY . .
-RUN npm test && npm run build
+RUN ROOTLAB_REAL_APK_TEST=1 npm test && npm run build
 FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production

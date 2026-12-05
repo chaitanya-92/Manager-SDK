@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomBytes,createHash} from 'node:crypto';
+import {once} from 'node:events';
+import {createSigningService} from '../worker/cloud-signing.mjs';
+import {createRenderServer} from '../worker/render-web.mjs';
+const exec=promisify(execFile);
+const enabled=process.env.ROOTLAB_REAL_APK_TEST==='1';
+test('real Android APK signing, private key reuse, authenticated download and rejection paths',{skip:!enabled,timeout:90000},async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'rootlab-signing-integration-'));
+ const id='org.rootlab.signingfixture';
+ const projectId='c482c377-fd8b-4b57-80da-31e53caf1a8a';
+ const config={framework:'kernelsu',package:id,name:'Signing integration fixture',commit:'a'.repeat(40)};
+ const rows=new Map(),secret=randomBytes(32).toString('hex');
+ const repository={get:async id=>rows.get(id),insert:async(id,sealed)=>{if(rows.has(id))return null;const row={sealed};rows.set(id,row);return row;}};
+ const signing=createSigningService({repository,secret});
+ const password='x'.repeat(32),origin='https://workspace.example.com';
+ const server=createRenderServer({password,origin,signing,store:{get:async id=>id===projectId?{id,config}:null}});
+ try{
+  const manifest=join(dir,'AndroidManifest.xml'),unaligned=join(dir,'raw.apk'),aligned=join(dir,'unsigned.apk');
+  // A harmless resource-only fixture; no executable code, permissions or root capabilities.
+  await writeFile(manifest,'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="'+id+'" android:versionCode="1" android:versionName="1"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29"/><application android:label="Signing fixture" android:hasCode="false"/></manifest>');
+  await exec('aapt',['package','-f','-M',manifest,'-I','/usr/share/android-framework-res/framework-res.apk','-F',unaligned],{timeout:20000});
+  await exec('zipalign',['-f','4',unaligned,aligned],{timeout:20000});
+  const unsigned=await readFile(aligned);
+  const identity=await signing.ensure(id);
+  const again=await signing.ensure(id);
+  assert.equal(again.certificateSha256,identity.certificateSha256);
+  assert.equal(again.created,false);
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  const url='http://127.0.0.1:'+server.address().port+'/api/projects/'+projectId+'/sign-apk';
+  const headers={Authorization:'Basic '+Buffer.from('owner:'+password).toString('base64'),Origin:origin,'Content-Type':'application/vnd.android.package-archive'};
+  const call=(bytes,h=headers)=>fetch(url,{method:'POST',headers:h,body:bytes});
+  assert.equal((await call(unsigned,{'Content-Type':headers['Content-Type']})).status,401);
+  assert.equal((await call(unsigned,{...headers,Origin:'https://wrong.example.com'})).status,403);
+  const response=await call(unsigned);
+  assert.equal(response.status,200,response.ok?'':await response.text());
+  assert.equal(response.headers.get('X-Signer-SHA256'),identity.certificateSha256);
+  const signed=Buffer.from(await response.arrayBuffer());
+  assert.equal(response.headers.get('X-APK-SHA256'),createHash('sha256').update(signed).digest('hex'));
+  const output=join(dir,'signed.apk');await writeFile(output,signed);
+  const verify=await exec('apksigner',['verify','--print-certs',output]);
+  assert.ok(verify.stdout.toLowerCase().includes(identity.certificateSha256));
+  assert.equal((await call(signed)).status,400);
+  const otherId='org.rootlab.otherfixture';await signing.ensure(otherId);
+  await assert.rejects(signing.signApk(otherId,unsigned),/does not match/);
+  assert.equal(rows.size,2);
+ }finally{if(server.listening)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true});}
+});
