@@ -13,11 +13,11 @@ test('catalog has unique IDs and trusted upstream links',()=>{
   assert.throws(()=>getFork('constructor'));
 });
 
-test('KowSU manifests and official releases work without claiming a native build',()=>{
+test('KowSU manifests and hypothetical stable release metadata work without claiming a native build',()=>{
   assert.equal(manifest(config).verified.root,false);
   assert.equal(releaseEndpoint('kowsu'),'https://api.github.com/repos/KOWX712/KernelSU/releases/latest');
   const url='https://github.com/KOWX712/KernelSU/releases/download/v1/manager.apk';
-  assert.equal(normalizeRelease({assets:[{name:'manager.apk',browser_download_url:url},{name:'other.apk',browser_download_url:'https://example.com/other.apk'}]},'kowsu').assets.length,1);
+  assert.equal(normalizeRelease({tag_name:'v1',assets:[{name:'manager.apk',browser_download_url:url},{name:'other.apk',browser_download_url:'https://example.com/other.apk'}]},'kowsu').assets.length,1);
 });
 
 test('unsupported native adapters fail closed even with a ready worker',()=>{
