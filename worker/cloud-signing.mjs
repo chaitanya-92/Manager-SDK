@@ -4,6 +4,7 @@ import {promisify} from 'node:util';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {signUnsignedApk,requireUnsignedZip} from './apk-signing.mjs';
 
 const exec=promisify(execFile);
 const packagePattern=/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
@@ -61,7 +62,14 @@ export function createSigningService({repository,secret,generate=generateAndroid
   pending.set(id,task);
   try{return await task;}finally{pending.delete(id);}
  }
- return {ensure};
+ async function signApk(id,bytes){
+  packageId(id);requireUnsignedZip(bytes);
+  const row=await repository.get(id);
+  if(!row)throw Error('Create a signing identity first.');
+  const identity=openIdentity(id,row.sealed,key);
+  return signUnsignedApk(id,bytes,identity,publicIdentity(id,identity).certificateSha256);
+ }
+ return {ensure,signApk};
 }
 export function createSigningRepository(url,key,request=fetch){
  const base=new URL(url);

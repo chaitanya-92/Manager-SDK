@@ -1,6 +1,6 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openssl apksigner aapt zipalign && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
 RUN npm install --no-audit --no-fund
 COPY . .
@@ -8,10 +8,10 @@ RUN npm test && npm run build
 FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openssl apksigner aapt zipalign && rm -rf /var/lib/apt/lists/*
 COPY --from=build --chown=node:node /app/dist ./dist
 # Include hosted web modules, never the native worker or generated signing keys.
-COPY --from=build --chown=node:node /app/worker/gcp-web.mjs /app/worker/render-web.mjs /app/worker/project-store.mjs /app/worker/hosted-start.mjs /app/worker/circleci.mjs /app/worker/remote-worker.mjs /app/worker/cloud-signing.mjs ./worker/
+COPY --from=build --chown=node:node /app/worker/gcp-web.mjs /app/worker/render-web.mjs /app/worker/project-store.mjs /app/worker/hosted-start.mjs /app/worker/circleci.mjs /app/worker/remote-worker.mjs /app/worker/cloud-signing.mjs /app/worker/apk-signing.mjs ./worker/
 COPY --from=build --chown=node:node /app/src/model.mjs /app/src/forks.mjs ./src/
 USER node
 # Validate imports in the final image, not only in the full source checkout.

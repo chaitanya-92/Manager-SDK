@@ -1,0 +1,5 @@
+# Signing an existing APK
+
+For an owner-supplied unsigned, aligned APK, open Client projects, create or view the saved application's signing identity, and select the APK in the signing file picker. The owner-only same-origin API limits uploads to 20 MiB and a single concurrent signing operation, refuses mismatched package IDs and common existing signature formats, and uses the encrypted existing PKCS#12 identity. The service verifies the produced APK with apksigner and matches the single certificate fingerprint before returning it. Passwords are passed via a child-process environment, not command arguments or logs. Temporary files are removed after processing.
+
+The APK must be built and aligned by its original build system, including any platform-specific native library alignment requirements; the hosted tool checks basic four-byte alignment and does not certify device compatibility. Debian's packaged Android tools may not support every modern APK format. No root engine files are changed, no authorization is granted, no private keys are exported, and no automatic compilation job is enabled. This is not a production manager distribution builder.

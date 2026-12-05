@@ -8,6 +8,7 @@ import {createProjectStore,cleanProject} from './project-store.mjs';
 import {createRemoteWorker,allowedWorkerRoute} from './remote-worker.mjs';
 import {Readable} from 'node:stream';
 import {configuredSigning} from './cloud-signing.mjs';
+import {ApkInputError,maxApkBytes} from './apk-signing.mjs';
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
 const digest=v=>createHash('sha256').update(v).digest();
 async function body(req){let n=0;const chunks=[];for await(const c of req){n+=c.length;if(n>750000)throw new Error('Request too large');chunks.push(c);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
@@ -28,14 +29,15 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
  if(typeof password!=='string'||password.length<24)throw new Error('Set a random owner password (24+ characters)');
  if(!origin||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw new Error('Set exact HTTPS workspace origin');
  const expected=digest('Basic '+Buffer.from(user+':'+password).toString('base64'));
- let lastTrigger=0;let submitting=false;
+ let lastTrigger=0;let submitting=false;let apkSigning=false;
  const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  return createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cache-Control','no-store');
   const p=new URL(req.url,'http://localhost').pathname;
   if(req.method==='GET'&&p==='/healthz')return json(res,200,{ok:true});
   if(!timingSafeEqual(digest(req.headers.authorization||''),expected)){res.setHeader('WWW-Authenticate','Basic realm="Manager SDK"');return json(res,401,{error:'Authentication required'});}
-  if(req.method==='POST'&&(req.headers.origin!==origin||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')))return json(res,403,{error:'Same-origin JSON required'});
+  const apkSignMatch=p.match(/^\/api\/projects\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/sign-apk$/i);
+  if(req.method==='POST'&&(req.headers.origin!==origin||!(apkSignMatch?/^application\/vnd\.android\.package-archive$/i:/^application\/json(?:;|$)/i).test(req.headers['content-type']||'')))return json(res,403,{error:'Same-origin request with expected content type required'});
   try{
    if(req.method==='GET'&&p==='/api/factory/status'){
     const meta={mode:'render',projectsAvailable:!!store,signingAvailable:!!signing,ciConfigured:!!ci,remoteBuilds:!!remote,execution:{provider:ci?'circleci':null,model:ci?'on-demand':null,diagnosticJobsConfigured:!!ci,customManagerJobsEnabled:false}};
@@ -96,6 +98,27 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
      lastTrigger=Date.now();
      return json(res,202,{pipeline:await ci.trigger(kind),kind});
     }finally{submitting=false;}
+   }
+   if(apkSignMatch&&req.method==='POST'){
+    if(!store||!signing)return json(res,503,{error:'Cloud signing is not configured'});
+    if(apkSigning)return json(res,429,{error:'Another APK signing request is active'});
+    const length=Number(req.headers['content-length']);
+    if(!Number.isSafeInteger(length)||length<22||length>maxApkBytes)return json(res,413,{error:'Select an unsigned APK up to 20 MiB'});
+    apkSigning=true;
+    try{
+     const project=await store.get(apkSignMatch[1]);
+     if(!project)return json(res,404,{error:'Saved project not found'});
+     let size=0;const chunks=[];
+     for await(const chunk of req){size+=chunk.length;if(size>length||size>maxApkBytes)throw new ApkInputError('APK upload exceeds size limit');chunks.push(chunk);}
+     if(size!==length)throw new ApkInputError('Incomplete APK upload');
+     const config=cleanProject(project.config);
+     const result=await signing.signApk(config.package,Buffer.concat(chunks));
+     res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Length':result.apk.length,'Content-Disposition':'attachment; filename="signed.apk"','X-APK-SHA256':result.sha256,'X-Signer-SHA256':result.certificateSha256,'Cache-Control':'no-store'});
+     return res.end(result.apk);
+    }catch(e){
+     if(e instanceof ApkInputError)return json(res,400,{error:e.message});
+     return json(res,422,{error:'Signing failed. Ensure an existing signing identity and valid unsigned APK. No artifact released.'});
+    }finally{apkSigning=false;}
    }
    const signingMatch=p.match(/^\/api\/projects\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/signing-identity$/i);
    if(signingMatch&&req.method==='POST'){
