@@ -8,8 +8,11 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node worker/gcp-web.mjs worker/render-web.mjs worker/project-store.mjs worker/hosted-start.mjs worker/circleci.mjs ./worker/
-COPY --chown=node:node src/model.mjs ./src/model.mjs
+# Include only hosted web runtime modules, never the native worker or signing keys.
+COPY --from=build --chown=node:node /app/worker/gcp-web.mjs /app/worker/render-web.mjs /app/worker/project-store.mjs /app/worker/hosted-start.mjs /app/worker/circleci.mjs /app/worker/remote-worker.mjs ./worker/
+COPY --from=build --chown=node:node /app/src/model.mjs /app/src/forks.mjs ./src/
 USER node
+# Validate imports in the final image, not only in the full source checkout.
+RUN node --input-type=module -e "await import('./worker/hosted-start.mjs')"
 EXPOSE 8080
 CMD ["node","worker/hosted-start.mjs"]
