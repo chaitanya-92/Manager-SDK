@@ -5,10 +5,12 @@ import {join,resolve,extname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createCircleClient} from './circleci.mjs';
 import {createProjectStore,cleanProject} from './project-store.mjs';
+import {createRemoteWorker,allowedWorkerRoute} from './remote-worker.mjs';
+import {Readable} from 'node:stream';
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
 const digest=v=>createHash('sha256').update(v).digest();
 async function body(req){let n=0;const chunks=[];for await(const c of req){n+=c.length;if(n>750000)throw new Error('Request too large');chunks.push(c);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
-export function createRenderServer({dist=resolve('dist'),user='owner',password,origin,store,ci=null}){
+export function createRenderServer({dist=resolve('dist'),user='owner',password,origin,store,ci=null,remote=null}){
  if(typeof password!=='string'||password.length<24)throw new Error('Set a random owner password (24+ characters)');
  if(!origin||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw new Error('Set exact HTTPS workspace origin');
  const expected=digest('Basic '+Buffer.from(user+':'+password).toString('base64'));
@@ -21,7 +23,25 @@ export function createRenderServer({dist=resolve('dist'),user='owner',password,o
   if(!timingSafeEqual(digest(req.headers.authorization||''),expected)){res.setHeader('WWW-Authenticate','Basic realm="Manager SDK"');return json(res,401,{error:'Authentication required'});}
   if(req.method==='POST'&&(req.headers.origin!==origin||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')))return json(res,403,{error:'Same-origin JSON required'});
   try{
-   if(req.method==='GET'&&p==='/api/factory/status')return json(res,200,{ready:false,active:false,mode:'render',projectsAvailable:!!store,ciConfigured:!!ci,reason:'Android build worker not connected'});
+   if(req.method==='GET'&&p==='/api/factory/status'){
+    const meta={mode:'render',projectsAvailable:!!store,ciConfigured:!!ci,remoteBuilds:!!remote};
+    if(!remote)return json(res,200,{...meta,ready:false,active:false,reason:'Android build worker not connected'});
+    try{return json(res,200,{...await remote.status(),...meta});}
+    catch{return json(res,200,{...meta,ready:false,active:false,reason:'Configured worker is unreachable or authentication failed'});}
+   }
+   if(p.startsWith('/api/factory/')&&remote&&allowedWorkerRoute(req.method,p)){
+    const input=req.method==='POST'?await body(req):undefined;
+    if(req.method==='POST'&&(!input||typeof input!=='object'||Array.isArray(input)))return json(res,400,{error:'Invalid configuration'});
+    const payload=input?{framework:input.framework,name:input.name,package:input.package,logo:input.logo}:undefined;
+    const result=await remote.call(req.method,p,payload);
+    if(p.endsWith('/apk')&&result.ok){
+      if(!result.body||result.headers.get('content-type')?.split(';')[0]!=='application/vnd.android.package-archive')return json(res,502,{error:'Unexpected artifact response'});
+      res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="Manager.apk"','Cache-Control':'no-store'});
+      const stream=Readable.fromWeb(result.body);res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res);return;
+    }
+    const resultData=await result.json();
+    return json(res,result.status,resultData);
+   }
    if(p==='/api/ci/pipelines'&&req.method==='GET'){
     if(!ci)return json(res,503,{error:'CircleCI not configured'});
     const pipelines=await ci.list();
@@ -57,5 +77,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVER_KEY;
  if(Boolean(url)!==Boolean(key))throw new Error('Configure both Supabase settings');
  const store=url?createProjectStore(url,key):null;
- createRenderServer({password:process.env.MANAGER_SDK_PASSWORD,user:process.env.MANAGER_SDK_USER,origin:process.env.MANAGER_SDK_ORIGIN||process.env.RENDER_EXTERNAL_URL,store,ci:createCircleClient()}).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Private workspace online'));
+ createRenderServer({password:process.env.MANAGER_SDK_PASSWORD,user:process.env.MANAGER_SDK_USER,origin:process.env.MANAGER_SDK_ORIGIN||process.env.RENDER_EXTERNAL_URL,store,ci:createCircleClient(),remote:createRemoteWorker()}).listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('Private workspace online'));
 }

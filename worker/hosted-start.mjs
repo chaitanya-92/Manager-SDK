@@ -4,6 +4,7 @@ import {createWorkspaceServer} from './gcp-web.mjs';
 import {createRenderServer} from './render-web.mjs';
 import {createCircleClient} from './circleci.mjs';
 import {createProjectStore} from './project-store.mjs';
+import {createRemoteWorker} from './remote-worker.mjs';
 
 export function hostedMode(env=process.env){
  if(env.RENDER==='true'||env.RENDER_EXTERNAL_URL||env.MANAGER_SDK_HOST==='render')return 'render';
@@ -15,7 +16,7 @@ export function createHostedServer(env=process.env){
   const url=env.SUPABASE_URL,key=env.SUPABASE_SERVER_KEY;
   if(!url||!key)throw new Error('Render requires SUPABASE_URL and SUPABASE_SERVER_KEY. Refusing to start the public preview.');
   const store=createProjectStore(url,key);
-  return createRenderServer({password:env.MANAGER_SDK_PASSWORD,user:env.MANAGER_SDK_USER||'owner',origin:env.MANAGER_SDK_ORIGIN||env.RENDER_EXTERNAL_URL,store,ci:createCircleClient(env)});
+  return createRenderServer({password:env.MANAGER_SDK_PASSWORD,user:env.MANAGER_SDK_USER||'owner',origin:env.MANAGER_SDK_ORIGIN||env.RENDER_EXTERNAL_URL,store,ci:createCircleClient(env),remote:createRemoteWorker(env)});
  }
  return createWorkspaceServer();
 }

@@ -44,3 +44,5 @@ Manager Studio suggests a non-upstream Android application ID from the project n
 ### Build worker diagnostics
 
 Run `npm run worker:check` on a dedicated Linux worker to see per-framework prerequisites. The status endpoint and Studio display these checks. Missing tools, unsupported adapters, and missing reviewed releases fail closed. A passing preflight is not proof of a successful APK or engine authorization. The free hosted Render UI does not provision a native runner.
+
+Render can optionally connect to an existing dedicated HTTPS worker using server-side environment variables documented in docs/card-free-cloud.md. This connection does not provision a worker, enable KowSU compilation, or alter engine authorization.
