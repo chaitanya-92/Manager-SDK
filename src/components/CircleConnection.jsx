@@ -1,36 +1,61 @@
-import React,{useState} from 'react';
+import React,{useState,useEffect,useRef,useCallback} from 'react';
 import {RefreshCw,Play,ExternalLink,PackageCheck} from 'lucide-react';
 import {Button} from './ui/button.jsx';
 import {ConfirmDialog} from './ui/confirm-dialog.jsx';
 import {toast} from 'sonner';
+
+const routes={workspace:'/api/ci/verify',smoke:'/api/ci/apk-smoke',packaging:'/api/ci/upstream-packaging'};
+async function call(path,options){
+ const res=await fetch(path,options);const d=await res.json();
+ if(!res.ok)throw new Error(d.error||'CircleCI request failed');
+ return d;
+}
 export default function CircleConnection({configured}){
  const [busy,setBusy]=useState(false),[items,setItems]=useState([]),[message,setMessage]=useState('');
- async function call(path,options){
-   const res=await fetch(path,options);const d=await res.json();if(!res.ok)throw new Error(d.error||'CircleCI request failed');return d;
- }
- async function refresh(){
-   setBusy(true);setMessage('');try{const d=await call('/api/ci/pipelines');setItems(d.pipelines||[]);setMessage('CircleCI connection verified.');}catch(e){setMessage(e.message);toast.error(e.message);}finally{setBusy(false);}
- }
+ const requestBusy=useRef(false);
+ const refresh=useCallback(async(quiet=false)=>{
+   if(requestBusy.current)return;
+   requestBusy.current=true;
+   if(!quiet)setBusy(true);
+   try{const d=await call('/api/ci/pipelines');setItems(d.pipelines||[]);setMessage('CircleCI connection verified.');}
+   catch(e){setMessage(e.message);if(!quiet)toast.error(e.message);}
+   finally{requestBusy.current=false;if(!quiet)setBusy(false);}
+ },[]);
+ const active=items.some(p=>p.active||['submitted','active','pending'].includes(p.status));
+ useEffect(()=>{if(configured)refresh(true);},[configured,refresh]);
+ useEffect(()=>{
+   if(!configured||!active)return;
+   const timer=setInterval(()=>{if(document.visibilityState==='visible')refresh(true);},20000);
+   return ()=>clearInterval(timer);
+ },[configured,active,refresh]);
  async function trigger(kind='workspace'){
-   setBusy(true);setMessage('');
+   if(requestBusy.current||active)return;
+   requestBusy.current=true;setBusy(true);setMessage('');
    try{
-     const path=kind==='packaging'?'/api/ci/upstream-packaging':kind==='smoke'?'/api/ci/apk-smoke':'/api/ci/verify';
-     const d=await call(path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+     const d=await call(routes[kind],{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
      setItems(old=>[{...d.pipeline,status:'submitted',workflows:[{name:d.kind,status:'submitted'}]},...old.filter(p=>p.id!==d.pipeline.id)].slice(0,8));
-     setMessage('Pipeline submitted. Refresh for actual workflow status.');toast.success('Pipeline submitted');
-   }catch(e){setMessage(e.message);toast.error(e.message);}finally{setBusy(false);}
+     setMessage('Pipeline submitted. Status refreshes automatically while this page is visible.');toast.success('Pipeline submitted');
+   }catch(e){setMessage(e.message);toast.error(e.message);}
+   finally{requestBusy.current=false;setBusy(false);}
  }
  return <section className="panel fields mt-4">
    <h2>Cloud build diagnostics</h2>
-   <p>Run web checks or generate the ordinary Android test APK through CircleCI. This is separate from manager compilation and engine verification.</p>
+   <p>Monitor workspace checks, ordinary Android APK tests and upstream packaging checks. Manager builds and device verification remain separate.</p>
    {configured?<><div className="flex flex-wrap gap-2">
-     <Button variant="outline" size="sm" disabled={busy} onClick={refresh}><RefreshCw size={14}/> Refresh pipelines</Button>
-     <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy}><Play size={14}/> Run workspace checks</Button>} title="Verify main branch?" description="Runs one web verification pipeline on main and uses existing CircleCI credits." action="Run checks" onConfirm={()=>trigger('workspace')}/>
-     <ConfirmDialog trigger={<Button size="sm" disabled={busy}><PackageCheck size={14}/> Build test APK</Button>} title="Build sample APK?" description="Runs one ordinary Android APK test on main with a disposable signing key. Uses existing CircleCI credits; does not build a root manager." action="Run test" onConfirm={()=>trigger('smoke')}/>
-     <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy}><PackageCheck size={14}/> Check upstream packaging</Button>} title="Validate upstream packaging?" description="Runs one pinned, unmodified upstream Gradle packaging check using CircleCI Large. Confirm available free credits first. Publishes reports only; no production APK or engine authorization." action="Run packaging check" onConfirm={()=>trigger('packaging')}/>
+     <Button variant="outline" size="sm" disabled={busy} onClick={()=>refresh()}><RefreshCw size={14}/> Refresh pipelines</Button>
+     <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy||active}><Play size={14}/> Run workspace checks</Button>} title="Verify main branch?" description="Runs one web verification pipeline on main and uses existing CircleCI credits." action="Run checks" onConfirm={()=>trigger('workspace')}/>
+     <ConfirmDialog trigger={<Button size="sm" disabled={busy||active}><PackageCheck size={14}/> Build test APK</Button>} title="Build sample APK?" description="Runs one ordinary Android APK test on main with a disposable signing key. Uses existing CircleCI credits; does not build a root manager." action="Run test" onConfirm={()=>trigger('smoke')}/>
+     <ConfirmDialog trigger={<Button variant="outline" size="sm" disabled={busy||active}><PackageCheck size={14}/> Check upstream packaging</Button>} title="Validate upstream packaging?" description="Runs one pinned, unmodified upstream Gradle packaging check using CircleCI Large. Confirm available free credits first. Publishes reports only; no production APK or engine authorization." action="Run packaging check" onConfirm={()=>trigger('packaging')}/>
    </div>
+   {active&&<small role="status">A pipeline is active. Status updates automatically every 20 seconds while this page is visible.</small>}
    {message&&<p role="status">{message}</p>}
-   {items.map(p=><div key={p.id} className="gate"><span>Pipeline #{p.number||'—'} · {p.status||'unknown'}</span><span className="muted">{p.workflows?.map(w=>w.name+': '+w.status).join(' · ')||'Workflow status pending'}</span></div>)}
+   {items.map(p=><div key={p.id} className="gate flex-wrap">
+     <span>Pipeline #{p.number||'—'} · {p.status||'unknown'}</span>
+     <div className="flex flex-wrap items-center gap-2">
+       {p.workflows?.length?p.workflows.map((w,i)=><span key={w.id||i} className="muted">{w.name}: {w.status}{p.url&&w.id&&<> · <a href={p.url+'/workflows/'+w.id} target="_blank" rel="noreferrer">Workflow logs</a></>}</span>):<span className="muted">Workflow status pending</span>}
+       {p.url&&<a className="btn btn-sm" href={p.url} target="_blank" rel="noreferrer">Open pipeline <ExternalLink size={13}/></a>}
+     </div>
+   </div>)}
    </>:<small>Configure the CircleCI token, project slug and pipeline definition ID in Render.</small>}
    <a className="source-link" href="https://app.circleci.com/pipelines/github/chaitanya-92/Manager-SDK" target="_blank" rel="noreferrer">Open pipeline logs and APK artifacts <ExternalLink size={13}/></a>
  </section>;

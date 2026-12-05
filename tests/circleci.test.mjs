@@ -13,3 +13,11 @@ test('upstream packaging validation uses fixed diagnostic parameter on main',asy
  const client=createCircleClient(env,async(url,o)=>{assert.deepEqual(JSON.parse(o.body),{definition_id:id,config:{branch:'main'},checkout:{branch:'main'},parameters:{'upstream-packaging-check':true}});return new Response(JSON.stringify({id,number:26,state:'created'}));});
  assert.equal((await client.trigger('upstream-packaging-validation')).number,26);
 });
+
+test('pipeline and workflow links derive from validated project and identifiers',async()=>{
+ const client=createCircleClient(env,async url=>new Response(JSON.stringify(url.includes('/workflow')?{items:[{id,name:'upstream-packaging-validation',status:'success'},{id:'invalid',name:'other',status:'failed'}]}:{items:[{id,number:27,state:'created'}]})));
+ const p=(await client.list())[0];
+ assert.equal(p.url,'https://app.circleci.com/pipelines/github/chaitanya-92/Manager-SDK/27');
+ const ws=await client.workflows(id);
+ assert.equal(ws[0].id,id);assert.equal(ws[1].id,null);
+});

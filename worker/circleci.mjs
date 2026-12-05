@@ -10,10 +10,12 @@ export function createCircleClient(env=process.env,request=fetch){
   if(!res.ok)throw new Error('CircleCI API returned HTTP '+res.status);
   return res.json();
  }
- const summarize=p=>({id:p.id,number:p.number,state:p.state,createdAt:p.created_at,branch:p.vcs?.branch||null});
+ const projectPath=slug.replace(/^gh\//,'github/');
+ const dashboard='https://app.circleci.com/pipelines/'+projectPath;
+ const summarize=p=>({id:p.id,number:p.number,state:p.state,createdAt:p.created_at,branch:p.vcs?.branch||null,url:Number.isSafeInteger(p.number)&&p.number>0?dashboard+'/'+p.number:null});
  return {
   async list(){const data=await call(project+'/pipeline?branch=main');return (data.items||[]).filter(p=>uuid.test(p.id||'')).slice(0,8).map(summarize);},
-  async workflows(id){if(!uuid.test(id))throw new Error('Invalid pipeline ID');const data=await call('/pipeline/'+id+'/workflow');return (data.items||[]).map(w=>({name:w.name,status:w.status}));},
+  async workflows(id){if(!uuid.test(id))throw new Error('Invalid pipeline ID');const data=await call('/pipeline/'+id+'/workflow');return (data.items||[]).map(w=>({name:w.name,status:w.status,id:uuid.test(w.id||'')?w.id:null}));},
   async trigger(kind='workspace-verification'){
   if(!['workspace-verification','android-apk-smoke','upstream-packaging-validation'].includes(kind))throw new Error('Unsupported verification kind');
   const payload={definition_id:definition,config:{branch:'main'},checkout:{branch:'main'}};
